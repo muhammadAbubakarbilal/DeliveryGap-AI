@@ -1,0 +1,42 @@
+{
+  "timestamp": "2026-10-26T15:00:56.566670+00:00",
+  "mode": "live_provider_isolated_api_worker_harness",
+  "infrastructure": "SQLite test database, real filesystem originals, in-process worker",
+  "provider": "gemini",
+  "completion_model": "gemini-2.5-flash",
+  "embedding_model": "gemini-embedding-001",
+  "human_review": "pending; approval and publication not automated",
+  "steps": {
+    "upload_parse": {
+      "span_count": 2,
+      "elapsed_ms": 73.38410000011208
+    },
+    "extraction": {
+      "status": "failed",
+      "error": "Gemini API returned HTTP 503; check API access, quota and configuration",
+      "elapsed_ms": 10574.836599999799,
+      "result": {
+        "status": "failed",
+        "batches_completed": 0,
+        "batches_total": 1,
+        "proposals": [],
+        "processing_time_ms": 10558.936,
+        "last_attempt_processing_ms": 10558.936,
+        "model_metadata": {
+          "provider": "gemini",
+          "completion_model": "gemini-2.5-flash"
+        },
+        "prompt_version": "extract-v2",
+        "prompt_sha256": "ab407df0dc8de21a7df255b13b399d7da22616cb2fdb258ac1f2a5e715990026",
+        "config_sha256": "d43980b08488a4e2716ca8180d0b0ba352268ad484d43d062886d50bb7e78e00"
+      }
+    },
+    "embedding_probe": {
+      "status": "completed",
+      "count": 1,
+      "dimensions": 1024,
+      "elapsed_ms": 1328.7399000000732
+    }
+  },
+  "proposals": []
+}

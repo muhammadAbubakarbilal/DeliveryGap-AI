@@ -2,9 +2,10 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
-from sqlalchemy import func, select, update
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request, Response
+from sqlalchemy import and_, func, select, update
 
+from app.commands import lock_write
 from app.config import get_settings
 from app.models import LoginSession, LoginThrottle, Member, Project, User
 from app.project_creation import create_project as create_project_command
@@ -14,8 +15,13 @@ from app.schemas import (
     MemberInput,
     MemberOut,
     MemberUpdate,
+    PasswordReset,
+    PasswordResetConfirm,
+    PasswordResetRequest,
     ProjectCreate,
+    ProjectDelete,
     ProjectOut,
+    ProjectOwnerUpdate,
     ProjectPage,
     ProjectUpdate,
     SessionOut,
@@ -30,6 +36,7 @@ from app.security import (
     Auth,
     audit,
     aware,
+    has_portfolio_assistant_access,
     hasher,
     project_access,
     require_admin,
@@ -70,8 +77,13 @@ def login(body: LoginInput, request: Request, response: Response, db: DB) -> Ses
     db.commit()
     user = db.scalar(select(User).where(User.email == email))
     valid = verify_password(user.password_hash if user else DUMMY_HASH, body.password)
-    if not user or not valid or not user.is_active or user.neon_subject:
+    if not user or not valid or not user.is_active:
         raise HTTPException(401, "Incorrect email or password")
+    db.execute(
+        update(LoginThrottle)
+        .where(LoginThrottle.key == key)
+        .values(attempts=0, window_start=current)
+    )
     old = request.cookies.get(COOKIE)
     if old:
         db.execute(
@@ -101,7 +113,11 @@ def login(body: LoginInput, request: Request, response: Response, db: DB) -> Ses
         path="/",
         max_age=settings.session_hours * 3600,
     )
-    return SessionOut(user=UserOut.model_validate(user), csrf_token=csrf)
+    return SessionOut(
+        user=UserOut.model_validate(user),
+        csrf_token=csrf,
+        portfolio_assistant_access=has_portfolio_assistant_access(user),
+    )
 
 
 @router.get("/auth/me", response_model=SessionOut)
@@ -109,29 +125,54 @@ def me(auth: Auth) -> SessionOut:
     return SessionOut(
         user=UserOut.model_validate(auth.user),
         csrf_token=auth.session.csrf_token,
-        auth_provider="neon" if auth.user.neon_subject else "local",
+        portfolio_assistant_access=has_portfolio_assistant_access(auth.user),
     )
 
 
-@router.get("/auth/options")
-def auth_options() -> dict[str, bool]:
-    settings = get_settings()
-    return {"neon": bool(settings.neon_auth_base_url and settings.neon_auth_jwks_url)}
+@router.post("/auth/signup", status_code=202)
+def signup(body: UserCreate, request: Request, db: DB) -> dict[str, str]:
+    from app.account_service import request_account
+
+    request_account(db, body, request.client.host if request.client else "unknown")
+    return {
+        "message": (
+            "Account request received. A super admin must enable your account "
+            "before you can sign in."
+        )
+    }
 
 
-@router.post("/auth/neon", response_model=SessionOut)
-def neon_login(
+@router.post("/auth/password-reset/request", status_code=202)
+def request_password_reset(
+    body: PasswordResetRequest,
     request: Request,
-    response: Response,
+    background_tasks: BackgroundTasks,
     db: DB,
-    authorization: Annotated[str, Header(max_length=16384)],
-) -> SessionOut:
-    from app.neon_auth import exchange
+) -> dict[str, str]:
+    from app.account_service import deliver_password_reset_email, request_password_reset
 
-    scheme, _, token = authorization.partition(" ")
-    if scheme.lower() != "bearer" or not token:
-        raise HTTPException(401, "Neon sign-in token required")
-    return exchange(db, request, response, token)
+    settings = get_settings()
+    if not settings.password_reset_email_configured:
+        raise HTTPException(
+            503, "Password recovery is not configured. Contact the workspace administrator."
+        )
+    result = request_password_reset(
+        db,
+        str(body.email).strip().casefold(),
+        request.client.host if request.client else "unknown",
+    )
+    if result is not None:
+        background_tasks.add_task(deliver_password_reset_email, *result)
+    return {
+        "message": "If an active account matches that email, a password reset link will be sent."
+    }
+
+
+@router.post("/auth/password-reset/confirm", status_code=204)
+def confirm_password_reset(body: PasswordResetConfirm, db: DB) -> None:
+    from app.account_service import complete_password_reset
+
+    complete_password_reset(db, body.token, body.password)
 
 
 @router.post("/auth/logout", status_code=204)
@@ -193,6 +234,14 @@ def update_user(user_id: str, body: UserUpdate, auth: Auth, db: DB) -> User:
     return user
 
 
+@router.post("/admin/users/{user_id}/password", status_code=204)
+def reset_user_password(user_id: str, body: PasswordReset, auth: Auth, db: DB) -> None:
+    from app.account_service import reset_password
+
+    require_admin(auth)
+    reset_password(db, auth.user, user_id, body.password)
+
+
 @router.get("/projects", response_model=ProjectPage)
 def projects(
     auth: Auth,
@@ -200,23 +249,58 @@ def projects(
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 25,
     q: Annotated[str, Query(max_length=120)] = "",
+    status: Annotated[str, Query(pattern="^(active|completed|archived|all)$")] = "all",
 ) -> ProjectPage:
     query = select(Project)
+    query = query.where(Project.deleted_at.is_(None))
     if not auth.user.is_admin:
         query = query.join(Member).where(Member.user_id == auth.user.id)
     if q.strip():
         query = query.where(Project.name.icontains(q.strip(), autoescape=True))
-    total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
-    rows = db.scalars(
-        query.order_by(Project.created_at.desc(), Project.id)
+    if status != "all":
+        query = query.where(Project.status == status)
+    project_page = (
+        query.with_only_columns(
+            Project.id.label("id"),
+            Project.created_at.label("created_at"),
+            func.count().over().label("total"),
+        )
+        .order_by(Project.created_at.desc(), Project.id)
         .offset((page - 1) * page_size)
         .limit(page_size)
+        .subquery()
     )
+    member_counts = (
+        select(Member.project_id, func.count().label("member_count"))
+        .join(project_page, project_page.c.id == Member.project_id)
+        .group_by(Member.project_id)
+        .subquery()
+    )
+    items_query = (
+        select(
+            Project,
+            Member.role,
+            func.coalesce(member_counts.c.member_count, 0),
+            project_page.c.total,
+        )
+        .join(project_page, project_page.c.id == Project.id)
+        .outerjoin(
+            Member,
+            and_(Member.project_id == Project.id, Member.user_id == auth.user.id),
+        )
+        .outerjoin(member_counts, member_counts.c.project_id == Project.id)
+        .order_by(project_page.c.created_at.desc(), project_page.c.id)
+    )
+    rows = list(db.execute(items_query))
+    if rows:
+        total = rows[0][3]
+    elif page == 1:
+        total = 0
+    else:
+        total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     items = []
-    for project in rows:
-        membership = db.get(Member, (project.id, auth.user.id))
-        role = membership.role if membership else "admin"
-        items.append(project_output(db, project, role))
+    for project, role, member_count, _ in rows:
+        items.append(project_output(db, project, role or "admin", int(member_count)))
     if auth.user.is_admin:
         audit(db, auth.user, "admin.projects_list", auth.user.id)
         db.commit()
@@ -247,22 +331,82 @@ def get_project(project_id: str, auth: Auth, db: DB) -> ProjectOut:
     return project_output(db, project, role)
 
 
+@router.delete("/projects/{project_id}", status_code=204)
+def delete_project(
+    project_id: str,
+    body: ProjectDelete,
+    auth: Auth,
+    db: DB,
+) -> None:
+    project, _ = project_access(db, auth, project_id)
+    if not auth.user.is_admin and project.owner_id != auth.user.id:
+        raise HTTPException(403, "Workspace administrator or project owner required")
+    project = lock_project(db, project_id)
+    if project.deleted_at is not None:
+        raise HTTPException(404, "Project not found")
+    if project.revision != body.revision:
+        raise HTTPException(409, "Project changed. Refresh before deleting.")
+    if body.confirmation_name != project.name:
+        raise HTTPException(422, "Confirmation name does not match this project")
+    project.deleted_at = datetime.now(UTC)
+    project.status = "archived"
+    project.external_ai_consent = False
+    project.revision += 1
+    audit(
+        db,
+        auth.user,
+        "project.deleted",
+        project_id,
+        project_id,
+        confirmation_name=project.name,
+    )
+    db.commit()
+
+
+@router.post("/projects/{project_id}/restore", response_model=ProjectOut)
+def restore_project(project_id: str, auth: Auth, db: DB) -> ProjectOut:
+    project = db.get(Project, project_id)
+    if not project or project.deleted_at is None:
+        raise HTTPException(404, "Project not found")
+    if not auth.user.is_admin and project.owner_id != auth.user.id:
+        raise HTTPException(403, "Workspace administrator or project owner required")
+    project = lock_project(db, project_id)
+    project.deleted_at = None
+    project.status = "active"
+    project.revision += 1
+    audit(db, auth.user, "project.restored", project_id, project_id)
+    db.commit()
+    _, role = project_access(db, auth, project_id)
+    return project_output(db, project, role)
+
+
 @router.patch("/projects/{project_id}", response_model=ProjectOut)
 def edit_project(project_id: str, body: ProjectUpdate, auth: Auth, db: DB) -> ProjectOut:
     _, role = project_access(db, auth, project_id, write=True)
+    previous_status = db.scalar(select(Project.status).where(Project.id == project_id))
     result = db.execute(
         update(Project)
         .where(Project.id == project_id, Project.revision == body.revision)
         .values(
             name=body.name,
             description=body.description,
-            status=body.status,
+            status=body.status if body.status is not None else Project.status,
             revision=Project.revision + 1,
         )
     )
     if result.rowcount != 1:  # type: ignore[attr-defined]
         raise HTTPException(409, "Project changed. Refresh before saving again.")
     audit(db, auth.user, "project.updated", project_id, project_id)
+    if body.status is not None and previous_status != body.status:
+        audit(
+            db,
+            auth.user,
+            "project.lifecycle_changed",
+            project_id,
+            project_id,
+            previous_status=previous_status,
+            status=body.status,
+        )
     db.commit()
     db.expire_all()
     return project_output(db, db.get_one(Project, project_id), role)
@@ -290,6 +434,27 @@ def update_external_ai_consent(
     return project_output(db, project, role)
 
 
+@router.patch("/projects/{project_id}/owner", response_model=ProjectOut)
+def change_project_owner(
+    project_id: str, body: ProjectOwnerUpdate, auth: Auth, db: DB
+) -> ProjectOut:
+    require_admin(auth)
+    lock_write(db, auth, project_id, lead=True)
+    project, role = project_access(db, auth, project_id, write=True)
+    project = lock_project(db, project_id)
+    if project.revision != body.revision:
+        raise HTTPException(409, "Project changed. Refresh before saving.")
+    member = db.get(Member, (project_id, body.owner_id))
+    user = db.get(User, body.owner_id)
+    if not member or member.role != "lead" or not user or not user.is_active:
+        raise HTTPException(422, "Owner must be an active project lead")
+    project.owner_id = body.owner_id
+    project.revision += 1
+    audit(db, auth.user, "project.owner_changed", project_id, project_id, owner_id=body.owner_id)
+    db.commit()
+    return project_output(db, project, role)
+
+
 @router.get("/projects/{project_id}/members", response_model=list[MemberOut])
 def members(project_id: str, auth: Auth, db: DB) -> list[MemberOut]:
     project_access(db, auth, project_id)
@@ -313,7 +478,7 @@ def members(project_id: str, auth: Auth, db: DB) -> list[MemberOut]:
 
 @router.post("/projects/{project_id}/members", status_code=201, response_model=MemberOut)
 def add_member(project_id: str, body: MemberInput, auth: Auth, db: DB) -> MemberOut:
-    project_access(db, auth, project_id, write=True)
+    lock_write(db, auth, project_id, lead=True)
     lock_project(db, project_id)
     user = db.scalar(
         select(User).where(User.email == str(body.email).lower(), User.is_active.is_(True))
@@ -336,7 +501,7 @@ def add_member(project_id: str, body: MemberInput, auth: Auth, db: DB) -> Member
 
 @router.patch("/projects/{project_id}/members/{user_id}", status_code=204)
 def change_member(project_id: str, user_id: str, body: MemberUpdate, auth: Auth, db: DB) -> None:
-    project_access(db, auth, project_id, write=True)
+    lock_write(db, auth, project_id, lead=True)
     lock_project(db, project_id)
     member = db.get(Member, (project_id, user_id))
     if not member:
@@ -350,7 +515,7 @@ def change_member(project_id: str, user_id: str, body: MemberUpdate, auth: Auth,
 
 @router.delete("/projects/{project_id}/members/{user_id}", status_code=204)
 def remove_member(project_id: str, user_id: str, auth: Auth, db: DB) -> None:
-    project_access(db, auth, project_id, write=True)
+    lock_write(db, auth, project_id, lead=True)
     lock_project(db, project_id)
     member = db.get(Member, (project_id, user_id))
     if not member:

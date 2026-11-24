@@ -3,11 +3,15 @@ from uuid import uuid4
 
 import pytest
 from app.ai_gateway import GatewayUnavailable
+from app.config import get_settings
 from app.grounded_analysis import (
     DECOMPOSITION_PROMPT,
+    Proposal,
     decompose_request,
     fuse_candidates,
+    rank_candidates,
     run_analysis,
+    validate_citations,
 )
 from app.operation_models import Operation
 from test_operations import baseline, post
@@ -86,12 +90,36 @@ def test_grounded_analysis_citations_replay_and_isolation(client, login, databas
     assert len(embedded_batches[0]) == 2
     op = client.get(base + f"/operations/{operation_id}").json()
     assert op["status"] == "succeeded", op
-    assert op["result"]["retrieval_method"] == "bm25+qwen3-embedding-rrf-v1"
+    settings = get_settings()
+    assert op["result"]["retrieval_method"] == (
+        f"bm25+{settings.ai_provider}-{settings.ai_embedding_model}-rrf-v1"
+    )
     assert op["result"]["retrieval_candidates"][0]["fused_rank"] == 1
     assert op["result"]["retrieval_candidates"][0]["semantic_rank"] == 1
+    assert op["result"]["model_metadata"]["completion_model"]
+    assert op["result"]["prompt_versions"]["analysis"] == "analysis-v1"
+    assert len(op["result"]["prompt_versions"]["analysis_sha256"]) == 64
+    assert op["result"]["config_sha256"]
+    assert op["result"]["processing_time_ms"] >= 0
+    assert set(op["result"]["stage_timings_ms"]) == {
+        "request_decomposition",
+        "embedding",
+        "retrieval",
+        "context_construction",
+        "classification",
+        "citation_validation",
+        "persistence",
+    }
+    segment = op["result"]["request_segments"][0]
+    assert set(segment["retrieval_rankings"]) == {"lexical", "semantic", "hybrid"}
+    assert segment["classification"] == ("INSUFFICIENT_EVIDENCE" if invalid else "CONFLICT")
+    assert segment["citation_valid"] is (not invalid)
+    assert segment["retrieval_rankings"]["lexical"][0]["bm25_score"] > 0
+    assert segment["retrieval_rankings"]["semantic"][0]["cosine_similarity"] == 1.0
+    assert segment["retrieval_rankings"]["hybrid"][0]["rrf_score"] > 0
     run = client.get(base + f"/analysis/{op['result']['run_id']}").json()
     finding = run["findings"][0]
-    assert run["provider"] == "neon-hybrid"
+    assert run["provider"] == f"{settings.ai_provider}-hybrid"
     assert finding["classification"] == ("INSUFFICIENT_EVIDENCE" if invalid else "CONFLICT")
     assert finding["input_quote"] == "Add EUR and GBP checkout."
     assert finding["review_status"] == "pending"
@@ -157,6 +185,23 @@ def test_hybrid_fusion_preserves_distinct_rank_diagnostics():
     assert ranked[1]["id"] == "semantic"
     assert ranked[1]["lexical_rank"] is None
     assert ranked[1]["semantic_rank"] == 1
+
+
+def test_retrieval_keeps_lexical_dense_and_hybrid_rankings_for_ablation():
+    documents = [
+        {"id": "lexical", "text": "checkout currency policy"},
+        {"id": "semantic", "text": "unrelated wording"},
+    ]
+    rankings = rank_candidates(
+        documents,
+        "checkout currency",
+        [0.0, 1.0],
+        {"lexical": [1.0, 0.0], "semantic": [0.0, 1.0]},
+    )
+
+    assert rankings["lexical"][0]["id"] == "lexical"
+    assert rankings["semantic"][0]["id"] == "semantic"
+    assert {row["id"] for row in rankings["hybrid"]} == {"lexical", "semantic"}
 
 
 def test_cancel_and_foreign_baseline(client, login, database):
@@ -293,6 +338,12 @@ def test_overlapping_or_unfaithful_request_spans_fail_closed(client, login, data
     saved_operation = client.get(base + f"/operations/{operation['id']}").json()
     assert saved_operation["status"] == "failed"
     assert saved_operation["error"] == "Analysis output unavailable or invalid; no findings saved"
+    assert saved_operation["result"]["failure"] == {
+        "category": "validation_failed",
+        "retryable": False,
+        "stage": "request_decomposition",
+        "condition": "span_overlap_or_out_of_bounds",
+    }
 
 
 def test_decomposition_enforces_ten_request_limit():
@@ -307,6 +358,147 @@ def test_decomposition_enforces_ten_request_limit():
     )
     with pytest.raises(ValueError):
         decompose_request(text, lambda _: response, lambda: True)
+
+
+def test_decomposition_canonicalizes_observed_gemini_exclusive_end_error():
+    text = "Add EUR and GBP checkout."
+    response = json.dumps({"requests": [{"start": 0, "end": 24, "text": text}]})
+    diagnostics = []
+    spans = decompose_request(text, lambda _: response, lambda: True, diagnostics=diagnostics)
+    assert spans[0].end == len(text) == 25
+    assert text[spans[0].start : spans[0].end] == spans[0].text
+    assert diagnostics == [
+        {
+            "request_index": 0,
+            "start": 0,
+            "submitted_end": 24,
+            "validated_end": 25,
+            "quote_length": 25,
+            "unique_exact_quote": True,
+            "end_corrected": True,
+        }
+    ]
+
+
+def test_configured_structured_decomposition_keeps_source_span_validation(
+    client, login, database, monkeypatch
+):
+    base, saved = authorized_baseline(client, login, database)
+    operation = queued(client, base, saved).json()
+
+    class Provider:
+        observations: list[dict[str, object]] = []
+
+        def complete(self, prompt, **kwargs):
+            assert kwargs["response_schema"]["required"] == ["requests"]
+            return json.dumps({"requests": [{"start": 0, "end": 7, "text": "invented"}]})
+
+        def embed_many(self, inputs, **kwargs):
+            raise AssertionError("Invalid source spans must stop before embeddings")
+
+    monkeypatch.setattr("app.grounded_analysis.get_ai_provider", lambda _: Provider())
+    run_analysis(database, operation["id"])
+    result = client.get(base + f"/operations/{operation['id']}").json()
+    assert result["status"] == "failed"
+    assert result["result"]["failure"]["category"] == "validation_failed"
+    assert result["result"]["failure"]["stage"] == "request_decomposition"
+    assert result["result"]["failure"]["condition"] == "source_quote_offset_mismatch"
+    assert client.get(base + f"/analysis/{operation['id']}").status_code == 404
+
+
+def test_malformed_decomposition_schema_persists_safe_field_diagnostics(
+    client, login, database, monkeypatch
+):
+    base, saved = authorized_baseline(client, login, database)
+    operation = queued(client, base, saved).json()
+
+    class Provider:
+        observations: list[dict[str, object]] = []
+
+        def complete(self, prompt, **kwargs):
+            return json.dumps(
+                {
+                    "requests": [
+                        {
+                            "start": "0",
+                            "end": 25,
+                            "text": "Add EUR and GBP checkout.",
+                        }
+                    ]
+                }
+            )
+
+        def embed_many(self, inputs, **kwargs):
+            raise AssertionError("Invalid decomposition must stop before embeddings")
+
+    monkeypatch.setattr("app.grounded_analysis.get_ai_provider", lambda _: Provider())
+    run_analysis(database, operation["id"])
+    result = client.get(base + f"/operations/{operation['id']}").json()
+    failure = result["result"]["failure"]
+    assert result["status"] == "failed"
+    assert failure["stage"] == "request_decomposition"
+    assert failure["condition"] == "structured_output_invalid"
+    assert failure["errors"] == [{"type": "int_type", "location": ["requests", 0, "start"]}]
+    assert "Add EUR and GBP checkout." not in json.dumps(failure)
+
+
+def test_invalid_classification_output_persists_redacted_schema_diagnostics(
+    client, login, database
+):
+    base, saved = authorized_baseline(client, login, database)
+    operation = queued(client, base, saved).json()
+
+    def malformed(prompt):
+        if prompt.startswith(DECOMPOSITION_PROMPT):
+            return provider_output(prompt)
+        return json.dumps({"findings": [{"classification": "UNRECOGNIZED"}]})
+
+    run_analysis(database, operation["id"], malformed, fixed_embeddings)
+    result = client.get(base + f"/operations/{operation['id']}").json()
+    failure = result["result"]["failure"]
+    assert result["status"] == "failed"
+    assert failure["stage"] == "classification"
+    assert failure["condition"] == "structured_output_invalid"
+    assert {(error["type"], tuple(error["location"])) for error in failure["errors"]} == {
+        ("missing", ("findings", 0, "summary")),
+        ("literal_error", ("findings", 0, "classification")),
+        ("missing", ("findings", 0, "input_quote")),
+        ("missing", ("findings", 0, "requirement_version_id")),
+        ("missing", ("findings", 0, "evidence_quote")),
+    }
+    assert "Add EUR and GBP checkout." not in json.dumps(failure)
+    assert "approved requirement" not in json.dumps(failure)
+
+
+@pytest.mark.parametrize(
+    "text,quote,start,end",
+    [
+        ("Add EUR checkout.", "Add GBP checkout.", 0, 16),
+        ("Add EUR. Add EUR.", "Add EUR.", 0, 7),
+        ("Add EUR checkout.", "EUR", 0, 3),
+    ],
+)
+def test_decomposition_never_repairs_invented_ambiguous_or_wrong_start(text, quote, start, end):
+    response = json.dumps({"requests": [{"start": start, "end": end, "text": quote}]})
+    with pytest.raises(ValueError):
+        decompose_request(text, lambda _: response, lambda: True)
+
+
+def test_validate_citations_rejects_ambiguous_exact_source_matches():
+    proposal = {
+        "classification": "CONFLICT",
+        "summary": "Duplicate quoted source is ambiguous.",
+        "input_quote": "Add EUR",
+        "requirement_version_id": "req-1",
+        "evidence_quote": "Add EUR",
+    }
+    candidates = [{"id": "req-1", "source_quote": "Add EUR and Add EUR checkout."}]
+    valid, input_cited, cited = validate_citations(
+        Proposal(**proposal), "Add EUR and Add EUR checkout.", candidates
+    )
+    assert valid is False
+    assert input_cited is False
+    assert cited is False
 
 
 def test_analysis_requires_consent_and_worker_rechecks_revocation(client, login, database):

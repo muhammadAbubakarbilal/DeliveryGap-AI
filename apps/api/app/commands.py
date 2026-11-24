@@ -13,7 +13,13 @@ from app.security import Principal, project_access
 from app.source_models import SourceCommand
 
 
-def lock_write(db: Session, auth: Principal, project_id: str, lead: bool = False) -> None:
+def lock_write(
+    db: Session,
+    auth: Principal,
+    project_id: str,
+    lead: bool = False,
+    allowed_roles: set[str] | None = None,
+) -> None:
     project_access(db, auth, project_id)
     project = db.scalar(
         select(Project)
@@ -29,12 +35,18 @@ def lock_write(db: Session, auth: Principal, project_id: str, lead: bool = False
     if member is None and not auth.user.is_admin:
         raise HTTPException(404, "Project not found")
     role = member.role if member else "admin"
+    if allowed_roles is not None and role not in allowed_roles and not auth.user.is_admin:
+        raise HTTPException(403, "Project contributor role required")
     if lead and role != "lead" and not auth.user.is_admin:
         raise HTTPException(403, "Project lead required")
     if (
         project is None
         or project.status != "active"
-        or (role == "reviewer" and not auth.user.is_admin)
+        or (
+            role == "reviewer"
+            and not auth.user.is_admin
+            and (allowed_roles is None or role not in allowed_roles)
+        )
     ):
         raise HTTPException(403, "An active project and contributor access are required")
 

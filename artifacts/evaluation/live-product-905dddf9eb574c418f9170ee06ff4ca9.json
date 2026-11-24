@@ -1,0 +1,343 @@
+{
+  "timestamp": "2026-10-28T09:05:15.839055+00:00",
+  "mode": "isolated synthetic API/worker harness; fixture baseline, no human reviews",
+  "stages": {
+    "analysis": {
+      "id": "e2de23f5-cc0e-4687-aa22-7c16c84bec8e",
+      "kind": "analysis",
+      "status": "failed",
+      "result": {
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "config_sha256": "84331c33498b528e5421011b3f37ec143ce3121dc3e1b4d796a7e4a887825ce0",
+        "failure": {
+          "category": "validation_failed",
+          "retryable": false,
+          "stage": "request_decomposition",
+          "condition": "input_or_output_validation_failed"
+        },
+        "decomposition": {
+          "segments": []
+        },
+        "provider_observations": [],
+        "stage_timings_ms": {
+          "request_decomposition": 0.0,
+          "embedding": 0.0,
+          "retrieval": 0.0,
+          "classification": 0.0,
+          "citation_validation": 0.0
+        },
+        "processing_time_ms": 24.849,
+        "project_id": "19fa8799-80c9-4678-a59e-55dfb4d1d761",
+        "operation_id": "e2de23f5-cc0e-4687-aa22-7c16c84bec8e",
+        "input_text": "Add EUR and GBP checkout.",
+        "baseline_id": "d07c499f-ff1b-4ed3-bfe2-5dcbc8957d72",
+        "baseline_number": 1
+      },
+      "error": "Analysis output unavailable or invalid; no findings saved",
+      "attempts": 1,
+      "created_at": "2026-10-28T09:05:15.896807",
+      "rows": [],
+      "display_status": "Validation failed"
+    },
+    "assistant": {
+      "id": "28ea4721-6b7d-433f-af61-8b4b38b2bffc",
+      "kind": "assistant",
+      "status": "succeeded",
+      "result": {
+        "question": "What checkout currency was approved?",
+        "baseline_id": "d07c499f-ff1b-4ed3-bfe2-5dcbc8957d72",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "project-assistant-v1",
+        "prompt_sha256": "80dd491548d74330fbbe9a3e0da2b540339414036761c23ba69ff61df7c27d4f",
+        "semantic_support_review": "pending",
+        "cost": null,
+        "retrieval": "project_hybrid_bm25_embedding_rrf",
+        "retrieval_rankings": {
+          "lexical": [
+            {
+              "id": "4d9e2740-558d-46a8-bcbc-ae7275878e89",
+              "code": "requirement",
+              "title": "Checkout",
+              "source_span_id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "lexical_rank": 1,
+              "bm25_score": 1.1155580868891626,
+              "semantic_rank": 1,
+              "cosine_similarity": 0.7344144318169925,
+              "fused_rank": null,
+              "rrf_score": null
+            },
+            {
+              "id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "code": "source_document",
+              "title": "Scope \u00b7 manual-source.txt \u00b7 Line 1",
+              "source_span_id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "lexical_rank": 2,
+              "bm25_score": 0.23118583570414997,
+              "semantic_rank": 2,
+              "cosine_similarity": 0.6971617357126639,
+              "fused_rank": null,
+              "rrf_score": null
+            }
+          ],
+          "semantic": [
+            {
+              "id": "4d9e2740-558d-46a8-bcbc-ae7275878e89",
+              "code": "requirement",
+              "title": "Checkout",
+              "source_span_id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "lexical_rank": 1,
+              "bm25_score": 1.1155580868891626,
+              "semantic_rank": 1,
+              "cosine_similarity": 0.7344144318169925,
+              "fused_rank": null,
+              "rrf_score": null
+            },
+            {
+              "id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "code": "source_document",
+              "title": "Scope \u00b7 manual-source.txt \u00b7 Line 1",
+              "source_span_id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "lexical_rank": 2,
+              "bm25_score": 0.23118583570414997,
+              "semantic_rank": 2,
+              "cosine_similarity": 0.6971617357126639,
+              "fused_rank": null,
+              "rrf_score": null
+            }
+          ],
+          "hybrid": [
+            {
+              "id": "4d9e2740-558d-46a8-bcbc-ae7275878e89",
+              "code": "requirement",
+              "title": "Checkout",
+              "source_span_id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "lexical_rank": 1,
+              "bm25_score": 1.1155580868891626,
+              "semantic_rank": 1,
+              "cosine_similarity": 0.7344144318169925,
+              "fused_rank": 1,
+              "rrf_score": 0.03278688524590164
+            },
+            {
+              "id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "code": "source_document",
+              "title": "Scope \u00b7 manual-source.txt \u00b7 Line 1",
+              "source_span_id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+              "lexical_rank": 2,
+              "bm25_score": 0.23118583570414997,
+              "semantic_rank": 2,
+              "cosine_similarity": 0.6971617357126639,
+              "fused_rank": 2,
+              "rrf_score": 0.03225806451612903
+            }
+          ]
+        },
+        "retrieval_parameters": {
+          "candidate_limit": 40,
+          "top_k": 5,
+          "rrf_k": 60,
+          "embedding_dimensions": 1024,
+          "embedding_model": "gemini-embedding-001"
+        },
+        "retrieval_provenance": {
+          "method": "BM25 + embedding cosine similarity + reciprocal rank fusion",
+          "scores_are_confidence": false
+        },
+        "stage_timings_ms": {
+          "retrieval_embedding": 1858.512,
+          "hybrid_ranking": 0.6,
+          "completion": 2338.155,
+          "citation_validation": 0.007
+        },
+        "corpus_size": 2,
+        "records": [
+          {
+            "id": "4d9e2740-558d-46a8-bcbc-ae7275878e89",
+            "code": "requirement",
+            "title": "Checkout",
+            "content": "Approved requirement: Checkout. Checkout accepts USD payments only.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "href": "/projects/19fa8799-80c9-4678-a59e-55dfb4d1d761/requirements",
+            "source_span_id": "83470ab0-ee07-4e72-9a93-60900ed15450"
+          },
+          {
+            "id": "83470ab0-ee07-4e72-9a93-60900ed15450",
+            "code": "source_document",
+            "title": "Scope \u00b7 manual-source.txt \u00b7 Line 1",
+            "content": "Source document passage from Scope, manual-source.txt, Line 1: Checkout accepts USD payments only.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "href": "/projects/19fa8799-80c9-4678-a59e-55dfb4d1d761/documents/d7e3ff0c-7453-4b0a-a478-0b4c158b0214",
+            "source_span_id": "83470ab0-ee07-4e72-9a93-60900ed15450"
+          }
+        ],
+        "records_sha256": "0e8726e1227f3c9c911482e10daf20d89708d39b95b96e0d2480b0377e13d22f",
+        "inference": "provider_response_validated",
+        "inference_provenance": "deterministic_retrieval_plus_llm",
+        "answer": {
+          "statements": [
+            {
+              "text": "The approved checkout currency is USD.",
+              "record_id": "4d9e2740-558d-46a8-bcbc-ae7275878e89",
+              "quote": "Checkout accepts USD payments only."
+            }
+          ],
+          "insufficient_evidence": false
+        },
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-embedding-001",
+            "status": 200,
+            "usage": null,
+            "measured_cost": null,
+            "elapsed_ms": 1214.308
+          },
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 559,
+              "candidatesTokenCount": 94,
+              "totalTokenCount": 872,
+              "thoughtsTokenCount": 219
+            },
+            "measured_cost": null,
+            "elapsed_ms": 2054.587
+          }
+        ],
+        "processing_time_ms": 4253.501,
+        "project_id": "19fa8799-80c9-4678-a59e-55dfb4d1d761",
+        "operation_id": "28ea4721-6b7d-433f-af61-8b4b38b2bffc"
+      },
+      "error": null,
+      "attempts": 1,
+      "created_at": "2026-10-28T09:05:16.243091",
+      "rows": [],
+      "display_status": "Needs human review"
+    },
+    "delivery": {
+      "id": "d5b70bc8-b8e3-486d-a2e5-473c7373f417",
+      "baseline_id": "d07c499f-ff1b-4ed3-bfe2-5dcbc8957d72",
+      "provider": "ai-assisted",
+      "status": "succeeded",
+      "metadata": {
+        "candidate_count": 0,
+        "warning": "AI draft is advisory; deterministic failed-test contradictions remain authoritative.",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "delivery-explanation-v2",
+        "prompt_sha256": "210eaaf1dd7efca97ec916392d0b09c594ef41191c0014919b70ee4b9ae26c03",
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 242,
+              "candidatesTokenCount": 172,
+              "totalTokenCount": 1504,
+              "thoughtsTokenCount": 1090
+            },
+            "measured_cost": null,
+            "elapsed_ms": 5924.187
+          }
+        ],
+        "processing_time_ms": 6122.213
+      },
+      "error": null,
+      "created_at": "2026-10-28T09:05:26.655024Z",
+      "findings": [
+        {
+          "id": "f985e438-6d36-4e05-8412-4ff03d79abff",
+          "run_id": "d5b70bc8-b8e3-486d-a2e5-473c7373f417",
+          "baseline_id": "d07c499f-ff1b-4ed3-bfe2-5dcbc8957d72",
+          "requirement_version_id": "4d9e2740-558d-46a8-bcbc-ae7275878e89",
+          "assessment": "no_linked_evidence",
+          "explanation": "No accepted delivery evidence has been linked to this requirement. This indicates an evidence gap, not a definitive absence of implementation.",
+          "supporting_evidence_ids": [],
+          "contradictory_evidence_ids": [],
+          "missing_evidence": "No accepted evidence linked",
+          "next_action": "Locate and link relevant delivery evidence, such as a task, test, pull request, or deployment record, for review.",
+          "review_status": "pending",
+          "revision": 1,
+          "reviewed_by": null,
+          "reviewed_at": null
+        }
+      ]
+    },
+    "recovery": {
+      "operation": {
+        "id": "4fe549e0-a12a-4ed6-a6b7-5a5eba68e82e",
+        "kind": "recovery_recommendation",
+        "status": "succeeded",
+        "result": {
+          "inference": "deterministic_fallback",
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "prompt_version": "recovery-recommendation-v1",
+          "prompt_sha256": "ae209fb89cc3d88f3fe7caed7e2cc1bed4a268ff8ed590702d519bf9ba500cc1",
+          "provider_observations": [
+            {
+              "attempt": 1,
+              "model": "gemini-2.5-flash",
+              "status": 200,
+              "usage": {
+                "promptTokenCount": 473,
+                "candidatesTokenCount": 144,
+                "totalTokenCount": 2459,
+                "thoughtsTokenCount": 1842
+              },
+              "measured_cost": null,
+              "elapsed_ms": 9389.758
+            }
+          ],
+          "recovery_plan_id": "69787a89-20dc-45df-b907-3f1707df4cec",
+          "warning": "AI recommendations unavailable (validation_failed); deterministic fallback used."
+        },
+        "error": null,
+        "attempts": 1,
+        "created_at": "2026-10-28T09:05:26.724917",
+        "rows": [],
+        "display_status": "Completed"
+      },
+      "plan": {
+        "id": "69787a89-20dc-45df-b907-3f1707df4cec",
+        "risk_id": "0a1c46d0-f661-4ce2-ab10-2eeeeccd080b",
+        "title": "Recovery plan for Approved requirement has no accepted delivery evidence",
+        "rationale": "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing.",
+        "actions": [
+          {
+            "type": "create_draft_task",
+            "title": "Recovery: Approved requirement has no accepted delivery evidence",
+            "description": "Requirement 4d9e2740-558d-46a8-bcbc-ae7275878e89 has no accepted task, test, pull request, deployment, or manual evidence link in this baseline.",
+            "acceptance_criteria": "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing.",
+            "requirement_ids": [],
+            "evidence_refs": []
+          }
+        ],
+        "recommendations": {
+          "corrective_actions": [
+            "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing."
+          ],
+          "suggested_tasks": [],
+          "clarification_questions": [],
+          "draft_client_update": null,
+          "missing_information": []
+        },
+        "generation_warning": "AI recommendations unavailable (validation_failed); deterministic fallback used.",
+        "generation_status": "fallback",
+        "generation_operation_id": "4fe549e0-a12a-4ed6-a6b7-5a5eba68e82e",
+        "status": "draft",
+        "provenance": "deterministic_fallback",
+        "created_by": "admin",
+        "approved_by": null,
+        "approved_at": null,
+        "executed_at": null,
+        "created_at": "2026-10-28T09:05:26.724917"
+      }
+    }
+  }
+}

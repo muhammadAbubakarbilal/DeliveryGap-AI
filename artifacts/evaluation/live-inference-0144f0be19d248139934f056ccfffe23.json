@@ -1,0 +1,127 @@
+{
+  "timestamp": "2026-11-24T11:13:39.077351+00:00",
+  "mode": "live_provider_isolated_api_worker_harness",
+  "infrastructure": "SQLite test database, real filesystem originals, in-process worker",
+  "provider": "gemini",
+  "completion_model": "gemini-2.5-flash",
+  "embedding_model": "gemini-embedding-001",
+  "human_review": "pending; approval and publication not automated",
+  "steps": {
+    "upload_parse": {
+      "span_count": 2,
+      "elapsed_ms": 141.5002000012464
+    },
+    "extraction": {
+      "status": "succeeded",
+      "error": null,
+      "elapsed_ms": 5043.289799999911,
+      "result": {
+        "requirement_ids": [
+          "3a28afa3-50c1-4ff6-bedf-7d57cadee2a0",
+          "308438db-2ce4-4d2f-a635-a88e03f16dca"
+        ],
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 310,
+              "candidatesTokenCount": 254,
+              "totalTokenCount": 1047,
+              "thoughtsTokenCount": 483
+            },
+            "measured_cost": null,
+            "elapsed_ms": 4640.527,
+            "max_output_tokens": 4000,
+            "finish_reason": "STOP"
+          }
+        ],
+        "drafts_created": 2,
+        "batches_completed": 1,
+        "batches_total": 1,
+        "processing_time_ms": 4996.948,
+        "model_metadata": {
+          "provider": "gemini",
+          "completion_model": "gemini-2.5-flash"
+        },
+        "prompt_version": "extract-v2",
+        "prompt_sha256": "392b5844a6320456d94b86142e7b4da6006bd9bbe63cfd8b3673c151237dae89",
+        "experiment_config": {
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "prompt_version": "extract-v2",
+          "prompt_sha256": "392b5844a6320456d94b86142e7b4da6006bd9bbe63cfd8b3673c151237dae89",
+          "max_output_tokens": 4000,
+          "max_calls_per_attempt": 1,
+          "max_attempts": 3,
+          "max_batches": 32,
+          "window_characters": 1000,
+          "overlap_characters": 200
+        },
+        "config_sha256": "f98fb7510a99f4d56cdbcd8b8b5a9733e73df5e14b14d07ee589c270a3528b87",
+        "warning": "Model proposals require human review",
+        "project_id": "f4c95878-11a5-486e-8326-36d7fc9b4e82",
+        "operation_id": "d931ed07-4c0b-4f67-ab3a-d4d0514460dc",
+        "trace_id": "d931ed07-4c0b-4f67-ab3a-d4d0514460dc",
+        "source_version_id": "df27776d-14c2-4b9e-b631-74cd2b00565e"
+      }
+    },
+    "embedding_probe": {
+      "status": "completed",
+      "count": 1,
+      "dimensions": 1024,
+      "elapsed_ms": 892.6327999997739
+    }
+  },
+  "proposals": [
+    {
+      "id": "3a28afa3-50c1-4ff6-bedf-7d57cadee2a0",
+      "code": "REQ-001",
+      "current_version": 1,
+      "status": "active",
+      "versions": [
+        {
+          "id": "f312bcd8-e3e7-4138-a678-ddcb58fe7eb0",
+          "requirement_id": "3a28afa3-50c1-4ff6-bedf-7d57cadee2a0",
+          "version_number": 1,
+          "title": "Checkout Currency Support",
+          "content": "The checkout system must support transactions in United States Dollars (USD) and Euros (EUR).",
+          "kind": "functional",
+          "acceptance_criteria": "The system successfully processes transactions in USD. The system successfully processes transactions in EUR.",
+          "status": "draft",
+          "source_version_id": "df27776d-14c2-4b9e-b631-74cd2b00565e",
+          "source_span_id": "9f2bae71-6488-43ac-a3c8-9e2506f560d6",
+          "source_quote": "Checkout supports USD and EUR.",
+          "source_document_id": "9dd6be9c-7d8b-42b2-b763-13c3e81a3410",
+          "created_at": "2026-11-24T11:13:44.825235"
+        }
+      ],
+      "lineage": []
+    },
+    {
+      "id": "308438db-2ce4-4d2f-a635-a88e03f16dca",
+      "code": "REQ-002",
+      "current_version": 1,
+      "status": "active",
+      "versions": [
+        {
+          "id": "270779f9-14a3-4c67-9f82-7fc56f5cff3c",
+          "requirement_id": "308438db-2ce4-4d2f-a635-a88e03f16dca",
+          "version_number": 1,
+          "title": "Manager Approval for Refunds",
+          "content": "All refund requests must be approved by a manager before being processed.",
+          "kind": "functional",
+          "acceptance_criteria": "A refund cannot be processed without a manager's approval.",
+          "status": "draft",
+          "source_version_id": "df27776d-14c2-4b9e-b631-74cd2b00565e",
+          "source_span_id": "294ecd15-85df-4809-a135-2bb21215fcbb",
+          "source_quote": "Every refund requires manager approval.",
+          "source_document_id": "9dd6be9c-7d8b-42b2-b763-13c3e81a3410",
+          "created_at": "2026-11-24T11:13:44.827284"
+        }
+      ],
+      "lineage": []
+    }
+  ]
+}

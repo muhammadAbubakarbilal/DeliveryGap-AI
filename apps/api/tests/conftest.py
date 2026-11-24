@@ -3,14 +3,15 @@ from collections.abc import Generator
 from uuid import uuid4
 
 import pytest
-from app.db import Base, get_db
-from app.main import app
-from app.models import User
-from app.security import hasher
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
+
+
+def pytest_configure() -> None:
+    os.environ["APP_ENV"] = "test"
+    os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://test:test@localhost:5432/test")
 
 
 @pytest.fixture
@@ -20,6 +21,14 @@ def database() -> Generator[sessionmaker[Session], None, None]:
     PostgreSQL uses a unique schema, never drops a shared database or public tables.
     SQLite tests validate API behavior only, not PostgreSQL concurrency/migrations.
     """
+    from importlib import import_module
+
+    from app.db import Base
+
+    import_module("app.main")
+    from app.models import User
+    from app.security import hasher
+
     url = os.environ.get("TEST_DATABASE_URL")
     schema = "test_" + uuid4().hex
     if url:
@@ -82,6 +91,9 @@ def database() -> Generator[sessionmaker[Session], None, None]:
 
 @pytest.fixture
 def client(database) -> Generator[TestClient, None, None]:
+    from app.db import get_db
+    from app.main import app
+
     def override():
         with database() as db:
             yield db

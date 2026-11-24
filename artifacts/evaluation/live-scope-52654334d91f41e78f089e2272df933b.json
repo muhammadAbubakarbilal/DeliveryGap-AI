@@ -1,0 +1,88 @@
+{
+  "timestamp": "2026-10-28T09:05:44.737002+00:00",
+  "mode": "single bounded real-provider scope run; synthetic fixture baseline",
+  "provider": "gemini",
+  "operation_id": "d4a24d97-87be-40d4-ba60-f77e5fef2680",
+  "status": "succeeded",
+  "failure": null,
+  "provider_observations": [
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 200,
+      "usage": {
+        "promptTokenCount": 157,
+        "candidatesTokenCount": 27,
+        "totalTokenCount": 409,
+        "thoughtsTokenCount": 225
+      },
+      "measured_cost": null,
+      "elapsed_ms": 1820.524
+    },
+    {
+      "attempt": 1,
+      "model": "gemini-embedding-001",
+      "status": 200,
+      "usage": null,
+      "measured_cost": null,
+      "elapsed_ms": 604.652
+    },
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 200,
+      "usage": {
+        "promptTokenCount": 339,
+        "candidatesTokenCount": 98,
+        "totalTokenCount": 678,
+        "thoughtsTokenCount": 241
+      },
+      "measured_cost": null,
+      "elapsed_ms": 2301.183
+    }
+  ],
+  "decomposition": {
+    "segments": [
+      {
+        "request_index": 0,
+        "start": 0,
+        "submitted_end": 25,
+        "validated_end": 25,
+        "quote_length": 25,
+        "unique_exact_quote": true,
+        "end_corrected": false
+      }
+    ]
+  },
+  "stage_timings_ms": {
+    "request_decomposition": 2360.771,
+    "embedding": 1091.005,
+    "retrieval": 0.274,
+    "classification": 2883.067,
+    "citation_validation": 0.018
+  },
+  "segment_summary": [
+    {
+      "request_index": 0,
+      "status": "completed",
+      "candidate_count": 1,
+      "classification": "CONFLICT",
+      "citation_valid": true,
+      "validation": null
+    }
+  ],
+  "retrieved_candidate_ids": [
+    "1634ae36-96dc-4163-a81d-54f2a2597e6d"
+  ],
+  "findings": [
+    {
+      "classification": "CONFLICT",
+      "requirement_version_id": "1634ae36-96dc-4163-a81d-54f2a2597e6d",
+      "citation_valid": true,
+      "review_status": "pending",
+      "has_exact_input_quote": true,
+      "has_exact_evidence_quote": true
+    }
+  ],
+  "run_outcome": "completed"
+}

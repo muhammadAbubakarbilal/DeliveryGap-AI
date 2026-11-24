@@ -1,0 +1,143 @@
+import { expect, test } from "@playwright/test";
+
+test("authorized Jira and Drive fixture connections import project-scoped source snapshots", async ({ page, baseURL }) => {
+  test.setTimeout(180_000);
+  const origin = new URL(baseURL!).origin;
+  const login = await page.request.post("/api/v1/auth/login", { headers: { origin }, data: { email: "admin@example.com", password: "smoke-only-password" } });
+  expect(login.status()).toBe(200);
+  const session = await login.json();
+  const created = await page.request.post("/api/v1/projects", { headers: { origin, "x-csrf-token": session.csrf_token, "Idempotency-Key": crypto.randomUUID() }, data: { name: "External integration browser acceptance" } });
+  expect(created.status()).toBe(201);
+  const project = await created.json();
+  const path = `/projects/${project.id}/integrations`;
+  // Redirect only the browser consent page. The local callback, state validation,
+  // persistence, worker, parsing and evidence APIs remain real application code.
+  for (const [pattern, provider] of [["https://auth.atlassian.com/authorize**", "jira"], ["https://accounts.google.com/o/oauth2/v2/auth**", "drive"]]) {
+    await page.route(pattern, async route => {
+      const state = new URL(route.request().url()).searchParams.get("state");
+      await route.fulfill({ status: 302, headers: { location: `${origin}/api/v1/integrations/${provider}/callback?state=${state}&code=synthetic-code` }, body: "" });
+    });
+  }
+  await page.goto(path);
+  await expect(page.getByRole("heading", { name: "Integrations", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Assign approved sources safely", exact: true })).toBeVisible();
+  await page.getByLabel("I am authorized to share the selected source copies with this project.").check();
+  await page.getByRole("button", { name: "Connect Jira", exact: true }).click();
+  await expect(page).toHaveURL(/connected=jira/);
+  const jira = page.getByRole("region", { name: "Jira connection" });
+  await expect(jira.getByText("Status: connected", { exact: true })).toBeVisible();
+  await jira.getByRole("button", { name: "Browse Jira projects" }).click();
+  await jira.getByRole("button", { name: /Open site: Synthetic Jira site/ }).click();
+  await jira.getByRole("button", { name: /Map project: Synthetic delivery project/ }).click();
+  await expect(jira.getByText(/Mapped project: Synthetic delivery project/)).toBeVisible();
+  await jira.getByLabel("Enable automatic Jira synchronization").check();
+  await jira.getByLabel("Interval in minutes").fill("5");
+  await jira.getByRole("button", { name: "Save automatic sync settings" }).click();
+  await expect(jira.getByText(/Automatic sync is on \(every 5 minutes\)/)).toBeVisible();
+  await jira.getByLabel("Enable automatic Jira synchronization").uncheck();
+  await jira.getByRole("button", { name: "Save automatic sync settings" }).click();
+  await expect(jira.getByText("Automatic sync is off")).toBeVisible();
+  const syncKeys: string[] = [];
+  await page.route(`**/projects/${project.id}/integrations/jira/sync`, async route => {
+    syncKeys.push(route.request().headers()["idempotency-key"]);
+    const response = await route.fetch();
+    expect(response.status()).toBe(202);
+    if (syncKeys.length === 1) return route.abort("failed");
+    return route.fulfill({ response });
+  });
+  await jira.getByRole("button", { name: "Sync Jira", exact: true }).click();
+  await expect(page.locator(".alert")).toBeVisible();
+  await expect(jira.getByRole("button", { name: "Sync Jira", exact: true })).toBeEnabled({ timeout: 20000 });
+  await jira.getByRole("button", { name: "Sync Jira", exact: true }).click();
+  expect(syncKeys[0]).toBe(syncKeys[1]);
+  await expect(jira.getByRole("link", { name: "Add EUR and GBP checkout." })).toBeVisible({ timeout: 20000 });
+  await page.getByLabel("I am authorized to share the selected source copies with this project.").check();
+  await page.getByRole("button", { name: "Connect Google Drive", exact: true }).click();
+  await expect(page).toHaveURL(/connected=drive/);
+  const drive = page.getByRole("region", { name: "Google Drive connection" });
+  await drive.getByRole("button", { name: "Browse Drive files" }).click();
+  await drive.getByLabel("Synthetic approved-scope source").check();
+  await drive.getByRole("button", { name: /Save selected documents/ }).click();
+  await drive.getByRole("button", { name: "Sync Drive", exact: true }).click();
+  await expect(drive.getByRole("link", { name: "Read imported document" })).toBeVisible({ timeout: 20000 });
+  await drive.getByRole("link", { name: "Read imported document" }).click();
+  await expect(page.getByText("Checkout accepts USD payments only.", { exact: true }).first()).toBeVisible({ timeout: 20000 });
+  await page.goto(path);
+  await expect(page.getByText("Publish approved requirements before comparing scope with recorded work.")).toBeVisible();
+  await page.goto(`/projects/${project.id}`);
+  await page.getByRole("button", { name: "Settings", exact: true }).click();
+  await page.getByRole("button", { name: "Enable external AI processing", exact: true }).click();
+  await expect(page.getByText("External AI processing is enabled for this project.", { exact: true })).toBeVisible();
+  await page.goto(`/projects/${project.id}/requirements`);
+  await page.getByRole("button", { name: "Create draft", exact: true }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Currency restriction");
+  await page.getByLabel("Requirement", { exact: true }).fill("Checkout accepts USD payments only.");
+  await page.getByLabel("Document version").selectOption({ index: 1 });
+  await expect(page.getByLabel("Source passage").locator("option")).toHaveCount(2);
+  await page.getByLabel("Source passage").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Save draft", exact: true }).click();
+  await expect(page.getByText("Draft saved for review.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Approve", exact: true }).click();
+  await page.getByLabel("Include this revision in the next baseline").check();
+  await page.getByRole("button", { name: "Publish baseline", exact: true }).click();
+  await expect(page.getByText("B1 · 1 requirements", { exact: true })).toBeVisible();
+  await page.goto(path);
+  await page.getByLabel("Approved review baseline").selectOption({ index: 1 });
+  await page.getByRole("button", { name: "Review Scope & Delivery Evidence", exact: true }).click();
+  await expect(page.getByText(/Evidence review · succeeded/)).toBeVisible({ timeout: 60000 });
+  await expect(page.getByRole("link", { name: "Reviewed issue SYN-1" })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const reviews = await (await page.request.get(`/api/v1/projects/${project.id}/operations?kind=integration_review`)).json();
+  expect(reviews[0].error).toBeNull();
+  expect(reviews[0].result.jira_sources[0].source_url).toBe("https://synthetic.atlassian.net/browse/SYN-1");
+  expect(reviews[0].result.delivery_run_id).toBeTruthy();
+  for (const childId of reviews[0].result.child_operation_ids) {
+    const child = await (await page.request.get(`/api/v1/projects/${project.id}/operations/${childId}`)).json();
+    expect(child.status).toBe("succeeded");
+  }
+  await page.goto(`/projects/${project.id}/delivery-intelligence`);
+  await expect(page.getByText("Review status: pending", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Confirm finding", exact: true }).click();
+  await expect(page.getByText("Review status: confirmed", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Review status: confirmed", { exact: true })).toBeVisible();
+  await page.goto(`/projects/${project.id}/assistant`);
+  await page.getByLabel("Approved scope baseline").selectOption({ index: 1 });
+  await page.getByLabel("Your question").fill("What currency does checkout accept?");
+  await page.getByRole("button", { name: "Ask AI", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Latest answer" }).getByText("Synthetic answer grounded in the saved project record.")).toBeVisible({ timeout: 20000 });
+  const baselineSnapshot = await (await page.request.get(`/api/v1/projects/${project.id}/baselines`)).json();
+  const priorAnswers = await (await page.request.get(`/api/v1/projects/${project.id}/operations?kind=assistant`)).json();
+  await page.goto(path);
+  const driveSources = page.getByRole("region", { name: "Google Drive connection" });
+  await driveSources.getByRole("button", { name: "Remove from project", exact: true }).click();
+  await expect(page.getByText("Source removed from new project assignments. Its imported copy and history remain available for audit.", { exact: true })).toBeVisible();
+  await expect(driveSources.getByText(/Not assigned; retained for audit and excluded from new AI retrieval/)).toBeVisible();
+  await expect(driveSources.getByRole("link", { name: "Read imported document", exact: true })).toBeVisible();
+  await page.getByRole("region", { name: "Jira connection" }).getByRole("button", { name: "Disconnect Jira" }).click();
+  await expect(page.getByRole("region", { name: "Jira connection" }).getByText(/Status: disconnected/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole("region", { name: "Jira connection" }).getByText(/Status: disconnected/)).toBeVisible();
+  await page.getByRole("region", { name: "Google Drive connection" }).getByRole("button", { name: "Disconnect Google Drive" }).click();
+  await expect(page.getByRole("region", { name: "Google Drive connection" }).getByText(/Status: disconnected/)).toBeVisible();
+  await page.goto(`/projects/${project.id}/assistant`);
+  await page.getByLabel("Approved scope baseline").selectOption({ index: 1 });
+  await page.getByLabel("Your question").fill("Can I use the disconnected sources?");
+  await page.getByRole("button", { name: "Ask AI", exact: true }).click();
+  await expect.poll(async () => {
+    const rows = await (await page.request.get(`/api/v1/projects/${project.id}/operations?kind=assistant`)).json();
+    return rows.find((row: { id: string }) => !priorAnswers.some((prior: { id: string }) => prior.id === row.id))?.status;
+  }, { timeout: 20000 }).toBe("succeeded");
+  await expect(page.getByRole("region", { name: "Latest answer" }).getByText("Synthetic answer grounded in the saved project record.")).toBeVisible({ timeout: 20000 });
+  const answers = await (await page.request.get(`/api/v1/projects/${project.id}/operations?kind=assistant`)).json();
+  const latest = answers.find((answer: { id: string }) => !priorAnswers.some((prior: { id: string }) => prior.id === answer.id));
+  expect(latest.status).toBe("succeeded");
+  expect(latest.result.records.length).toBeGreaterThan(0);
+  expect(latest.result.records.some((record: { code: string; href: string }) => record.code === "source_document" || record.href === `/projects/${project.id}/evidence`)).toBe(false);
+  expect(await (await page.request.get(`/api/v1/projects/${project.id}/baselines`)).json()).toEqual(baselineSnapshot);
+  for (const prior of priorAnswers) {
+    expect(answers.find((answer: { id: string }) => answer.id === prior.id)).toEqual(prior);
+  }
+});

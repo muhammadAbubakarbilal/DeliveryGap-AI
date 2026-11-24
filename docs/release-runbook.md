@@ -2,25 +2,44 @@
 
 This is the procedure to exercise the implemented product, not a release acceptance certificate. Record actual results in [completion work](completion-work.md). The [implementation plan](../IMPLEMENTATION_PLAN.md) defines the release gates.
 
-## Start the full local stack
+## Start the Neon-backed stack
 
-Prerequisites: Docker with Linux containers and Compose, an unused local port set (3000, 8000, 5432, 6379, 9000, 9001), and sufficient disk space for images/data. Use an isolated checkout for a clean rehearsal.
+Prerequisites: Docker with Linux containers and Compose, unused local ports
+(3000, 8000, 6379), and an intended Neon branch with a private
+`deliverygap-private` Object Storage bucket and `storage:read` /
+`storage:write` credentials. Configure the pooled `DATABASE_URL`, direct
+`DATABASE_URL_UNPOOLED`, and storage `AWS_*` values in ignored `.env.local`.
+Configure only local Redis settings in `.env`. Do not replace the Neon URLs
+with local PostgreSQL values.
 
-1. Copy `.env.example` to `.env`. Set unique database/storage passwords and a seed administrator password of at least 12 characters. Keep this file out of source control. The local Compose stack uses its own PostgreSQL database and local authentication; existing Neon accounts are not copied.
-2. Run from the repository root:
+1. Run from the repository root:
 
    ```sh
-   docker compose up --build -d
-   docker compose --profile tools run --rm seed
-   docker compose --profile tools run --rm seed
+   docker compose --env-file .env --env-file .env.local up --build -d
    docker compose ps --all
    ```
 
-3. Confirm the second seed says the account already exists, the migration/storage initialization containers exited successfully, API readiness succeeds at `http://localhost:8000/api/v1/health/ready`, and the web app opens at `http://localhost:3000`. Worker and dispatcher must remain running.
-4. Sign in with the seeded account and perform the synthetic walkthrough below. Never treat API readiness alone as proof of worker health.
-5. Stop and restart the stack without deleting volumes; verify the account, sources, baselines, decisions, and report snapshots persist.
+2. The migration service is opt-in. Before running it, inspect the linked Neon
+   branch and migration history, then obtain approval for the schema change:
 
-For live analysis, set `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, and optionally `NEON_EMBEDDING_MODEL` in the Compose environment file, then recreate API/worker/dispatcher services. These values are passed only to backend services. A valid provider account and budget are required. Project-lead consent must still be enabled in the UI. The local synthetic replay does not require live provider access.
+   ```sh
+   docker compose --env-file .env --env-file .env.local --profile tools run --rm migrate
+   ```
+
+3. Confirm API readiness succeeds at `http://localhost:8000/api/v1/health/ready`,
+   the web app opens at `http://localhost:3000`, and worker/dispatcher services
+   remain running. Readiness alone does not establish worker health.
+4. Sign in with an existing account in the selected Neon branch and perform
+   the synthetic walkthrough below. Seed synthetic records only when you
+   intentionally want them stored in that branch.
+5. Stop and restart the stack without deleting volumes; verify application
+   records and private source objects persist in the selected Neon branch.
+
+For live analysis, set `NEON_AI_GATEWAY_BASE_URL`, `NEON_AI_GATEWAY_TOKEN`, and
+optionally `NEON_EMBEDDING_MODEL` in the backend environment, then recreate
+API/worker/dispatcher services. These values are passed only to backend
+services. A valid provider account and budget are required. Project-lead
+consent must still be enabled in the UI.
 
 ## Synthetic demonstration (target: 7–10 minutes)
 
@@ -42,23 +61,28 @@ Retain tool versions, source revision/archive checksum, test counts, skip reason
 
 ## Backup and restore rehearsal
 
-Backups must cover PostgreSQL **and** private source objects at a consistent application boundary. Freeze writes by stopping web/API, workers, dispatcher, and storage cleanup before taking the pair; leave PostgreSQL and MinIO available for backup reads. Ensure workers have exited and their transactions ended. If a stop kills active work, persisted leases/outbox state must be recovered after restart.
+Backups must cover Neon PostgreSQL **and** Neon Object Storage at a
+consistent application boundary. Freeze writes by stopping web/API, workers,
+dispatcher, and storage cleanup before exporting the pair. Ensure workers have
+exited and their transactions ended. If a stop kills active work, persisted
+leases/outbox state must be recovered after restart.
 
-For the local Compose database with default user/database names:
+Use the Neon project's configured backup/restore capabilities or `pg_dump`
+with the direct `DATABASE_URL_UNPOOLED` connection. Store database exports in
+an encrypted, access-controlled location; never paste a connection URL into
+logs or source control. PostgreSQL custom-format archives do not include
+cluster roles. See the official [SQL dump guidance](https://www.postgresql.org/docs/16/backup-dump.html)
+and [pg_dump reference](https://www.postgresql.org/docs/16/app-pgdump.html).
 
-```sh
-docker compose stop web api worker dispatcher storage-cleanup
-docker compose exec -T postgres pg_dump -U deliverygap -d deliverygap -Fc -f /tmp/deliverygap.dump
-docker compose cp postgres:/tmp/deliverygap.dump ./deliverygap.dump
-```
+Before restarting writers, export the private Neon bucket with an authenticated S3 backup tool into an encrypted, access-controlled backup location. Preserve exact object keys and bytes, inventory every referenced `document_versions.storage_key`, and compare SHA-256 values with `document_versions.sha256`. Keep the private access level and deployment configuration separately from the data archive. Do not make the bucket public for backup.
 
-Change the user/database arguments if configured differently. The archive stays binary-safe through `docker compose cp`; do not redirect binary dump output through Windows PowerShell. PostgreSQL's custom-format archives are restored with `pg_restore`; dumps do not include cluster roles. See the official [SQL dump guidance](https://www.postgresql.org/docs/16/backup-dump.html) and [pg_dump reference](https://www.postgresql.org/docs/16/app-pgdump.html).
+Restore or branch into a separate Neon destination and private bucket, never
+over the running application:
 
-Before restarting writers, export the private bucket with an authenticated S3 backup tool into an encrypted, access-controlled backup location. Preserve exact object keys and bytes, inventory every referenced `document_versions.storage_key`, and compare SHA-256 values with `document_versions.sha256`. Retain bucket access policy and deployment configuration separately from the data archive. Do not make the bucket public for backup.
-
-Restore into a separate empty database and private bucket, never over the running application:
-
-1. Use the same application/schema and service versions. Restore PostgreSQL with `pg_restore --exit-on-error --single-transaction` into the empty destination. Provision required roles/extensions before restore; do not use a `--clean` restore against an existing application database.
+1. Use the same application/schema and service versions. Restore PostgreSQL
+   into the isolated destination. Provision required roles/extensions before
+   restore; never use a clean/overwrite restore against the active application
+   database.
 2. Restore object keys/bytes and private policy, then verify every referenced source checksum. A database-only restore is incomplete.
 3. Start the restored API/worker/dispatcher against the destination services. Keep external AI disabled/unconfigured during rehearsal to prevent accidental provider calls.
 4. Verify login, project isolation, original downloads, B1 immutability, frozen report downloads, queued-work recovery, and duplicate-delivery suppression.

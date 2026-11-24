@@ -34,6 +34,8 @@ def result(body):
                     "content": "USD only checkout",
                     "span_id": body["source_span_id"],
                     "quote": body["source_quote"],
+                    "kind": "non_functional",
+                    "acceptance_criteria": "Response time is at most 2 seconds.",
                 }
             ]
         }
@@ -55,10 +57,20 @@ def test_extraction_exact_citations_drafts_and_duplicate_delivery(client, login,
     run_extraction(database, response.json()["id"], provider)
     run_extraction(database, response.json()["id"], provider)
     assert len(calls) == 1
+    completed = client.get(base + f"/operations/{response.json()['id']}").json()["result"]
+    assert completed["model_metadata"]["completion_model"]
+    assert completed["prompt_version"] == "extract-v2"
+    assert len(completed["prompt_sha256"]) == 64
+    assert completed["config_sha256"]
+    assert completed["processing_time_ms"] >= 0
     drafts = client.get(base + "/requirements").json()["items"]
     assert len(drafts) == 1
     assert drafts[0]["versions"][0]["status"] == "draft"
     assert drafts[0]["versions"][0]["source_quote"] == body["source_quote"]
+    assert drafts[0]["versions"][0]["kind"] == "non_functional"
+    assert drafts[0]["versions"][0]["acceptance_criteria"] == (
+        "Response time is at most 2 seconds."
+    )
     login("outsider")
     assert queue(client, base, body).status_code == 404
 

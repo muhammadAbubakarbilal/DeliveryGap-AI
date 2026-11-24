@@ -36,7 +36,10 @@ class DeliveryArtifact(Base):
     __table_args__ = (
         Index("uq_artifact_project_id", "project_id", "id", unique=True),
         UniqueConstraint("project_id", "provider", "kind", "external_id"),
-        CheckConstraint("kind IN ('task','test','pull_request')"),
+        CheckConstraint(
+            "kind IN ('task','test','pull_request','deployment','manual')",
+            name="ck_delivery_artifact_kind",
+        ),
     )
 
 

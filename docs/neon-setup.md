@@ -1,81 +1,113 @@
-# Neon setup and verification
+# Neon PostgreSQL and AI services
 
-## Status (2026-10-19)
+Authentication is now handled entirely by FastAPI. See [workspace authentication](authentication.md) for login, signup approval, super-admin management, and password resets. Old Neon Auth environment variables are ignored; no Neon account is needed to sign in.
 
-The app uses the production branch of project `holy-darkness-26600071` in organization `org-withered-credit-60821371`. Neon Postgres and existing Neon Auth were verified with the running app. Full `neon deploy` is blocked: this organization's Free plan does not support AI Gateway. A real gateway request returned HTTP 403. Keep `aiGateway: true` in [neon.ts](../neon.ts), upgrade the organization, then rerun deployment and the gateway probe below.
+Neon PostgreSQL is the required application database, not an optional backend.
+The runtime rejects SQLite and non-Neon PostgreSQL URLs. The pooled
+`DATABASE_URL` is used for application traffic; `DATABASE_URL_UNPOOLED` must be
+a direct (non-pooler) Neon connection for Alembic migrations.
 
-Neon supplies managed services; the Next.js frontend and FastAPI server currently run locally. Redis, private object storage, workers, and the remaining product workflows are separate from this setup; see [remaining implementation work](completion-work.md).
-
-## Configuration and runtime
-
-The CLI is installed globally (`neon` 8.8.0). PowerShell requires quoting the comma-separated services argument:
-
-```powershell
-neon init -y --no-agent-setup --org-id org-withered-credit-60821371 --project-id holy-darkness-26600071 --branch production --services 'postgres,auth,ai-gateway'
-neon deploy
-```
-
-The initial automatic agent setup installed Neon skills but failed on the optional GitHub Copilot plugin. Initialization succeeded with `--no-agent-setup`. Browser authentication succeeded. Because full deployment was blocked, service variables were pulled explicitly:
+Keep both values in the ignored `.env.local` file. The API settings loader
+reads `.env` and then `.env.local`, so Neon values take precedence. For Compose,
+pass both files in that order:
 
 ```powershell
-neon env pull --service postgres --service auth
-neon env pull --service ai-gateway
+docker compose --env-file .env --env-file .env.local up --build -d
 ```
 
-Credentials are in ignored `.env.local`. Both runtimes load the root environment. Never commit this file. A random `NEON_AUTH_COOKIE_SECRET` was generated locally for the SDK. [Environment examples](../.env.example) list variable names without credentials. For HTTPS hosting, set `APP_ORIGIN`, `COOKIE_SECURE=true`, and the private `INTERNAL_API_URL` appropriately.
+The Compose application stack has no local PostgreSQL or MinIO service. Redis
+runs locally; application records and uploaded originals use the selected
+Neon branch's PostgreSQL and Object Storage. Migrations are not part of
+ordinary startup. Review the selected Neon branch and schema history before
+explicitly running the `migrate` profile; do not reconcile or stamp a mismatched
+shared schema without a separately reviewed migration plan.
 
-FastAPI retains SQLAlchemy and psycopg. `DATABASE_URL` is used for application traffic; `DATABASE_URL_UNPOOLED` is preferred by Alembic. Standard Neon PostgreSQL URL schemes are normalized without dropping TLS query options. Migration 0010 adds a unique managed-identity binding.
+SQLite is permitted only in disposable unit/browser tests. The legacy
+`scripts/start-local.ps1` SQLite demo launcher is retired.
 
-Next.js proxies Neon Auth through `/api/auth/[...path]`. The login screen supports managed sign-in. FastAPI validates JWT signatures with Neon JWKS, issuer, audience, expiry and subject, then issues a bounded application session. Managed identities must be explicitly linked to application users; Neon roles and email claims do not grant project access or administrative rights. Sign-out revokes the application session and signs out of managed auth.
+## Neon Object Storage for uploaded documents
 
-Provision the permanent account in Neon Auth, then explicitly link its user ID:
+The application reuses its existing boto3 S3 client. Compose passes Neon's
+standard AWS variables into the existing backend settings; the API, parsing
+worker, dispatcher, and storage cleanup process all receive the same private
+branch endpoint and credentials. The client explicitly uses path-style
+addressing and the configured storage region as required by Neon.
 
-```powershell
-& '.venv/Scripts/python.exe' scripts/link_neon_user.py --subject '<Neon Auth user ID>' --admin
-```
+Neon Object Storage is currently available only in project regions
+`aws-us-east-2`, `aws-us-east-1`, `aws-eu-central-1`, and
+`aws-ap-southeast-1`. Check the project's region before setting it up.
 
-The script verifies the identity against the selected branch before linking. The permanent administrator has since been provisioned and sign-in verified. Live verification used a temporary synthetic account; its random credentials are held only in ignored `.cache/neon-smoke.json`.
+### Configure the branch in Neon
 
-The worker-side [gateway adapter](../apps/api/app/ai_gateway.py) reads Neon gateway variables, bounds input/output, and sanitizes errors. Bounded extraction and hybrid change analysis now use the adapter when dispatched. A project lead must explicitly enable external AI processing first; consent defaults off and revocation is rechecked by workers. The earlier real provider probe returned HTTP 403 because this organization is on the Free plan, so live inference remains unverified. Migrations 0016/0017 must be applied to PostgreSQL before deploying these changes.
+1. In the Neon Console, select the project and the branch the application will
+   use, then open **Object storage** and create a bucket named
+   `deliverygap-private` with access level **private**. Bucket access level is
+   managed in the Console or Neon API, not through S3 bucket-policy writes.
+2. In the Console's **Connect** dialog, open **Storage**, select **Parameters
+   only** (or **Python**), and copy the branch's endpoint, region, access key,
+   and secret key. Create/use credentials with both `storage:read` and
+   `storage:write`; the secret is shown once. A credential is branch-scoped and
+   works on that branch and its descendants.
+3. Put these values in the ignored `.env.local` file (never in source control):
 
-## Run and verify
+   ```dotenv
+   AWS_ENDPOINT_URL_S3=<branch-storage-endpoint>
+   AWS_REGION=<branch-region>
+   AWS_ACCESS_KEY_ID=<branch-storage-access-key>
+   AWS_SECRET_ACCESS_KEY=<branch-storage-secret-key>
+   ```
 
-```powershell
-& '.venv/Scripts/python.exe' -m alembic upgrade head
-npm run build
-# Separate terminals, or the API: dev and Web: production editor tasks:
-uv run uvicorn app.main:app --app-dir apps/api --host 127.0.0.1 --port 8000 --reload
-pnpm --filter @deliverygap/web start
-node apps/web/scripts/neon-smoke.mjs
-& '.venv/Scripts/python.exe' scripts/test_neon_gateway.py
-```
+   `S3_BUCKET` remains `deliverygap-private` in the Compose configuration.
+   The database URL and object-storage endpoint/credentials must target the
+   same Neon project branch.
+4. Start Compose with both env files, in this order:
 
-The browser smoke requires the synthetic account created by `scripts/neon_auth_smoke_setup.py` and linked with the operator script. It creates and archives a test project. It tests real services; it is distinct from the isolated Playwright regression suite.
+   ```powershell
+   docker compose --env-file .env --env-file .env.local up --build -d
+   ```
 
-Observed production build and real-service browser output:
+The startup storage check only verifies that the configured bucket is
+reachable; it does not create buckets or change access policy. Neon requires
+path-style S3 requests. The current backend operations are `HeadBucket`,
+`PutObject`, `GetObject`, `ListObjectsV2`, and `DeleteObject`; Neon documents
+these operations. Bucket ACL/policy writes are unsupported, so the bucket
+must be set to **private** in the Console. Conditional `PutObject` with
+`If-None-Match: *` protects immutable originals in this application, but Neon
+does not explicitly document that conditional header in its compatibility
+table; verify it on a disposable branch before production cutover.
 
-```text
-npm run build: exit 0
-Next.js 16.4.2 (Turbopack)
-Compiled successfully in 18.4s
-Generating static pages using 7 workers (6/6)
-PASS Neon Auth: browser sign-in and protected application access
-PASS Neon Auth: session restoration after reload
-PASS Neon Postgres: project written through UI/API and read after reload
-PASS Neon Auth: managed sign-out and protected-page/API denial
-```
+### Existing MinIO originals and safe cutover
 
-Backend regression: 36 passed, 2 skipped (PostgreSQL-only cases skipped in the local SQLite run). Direct Neon PostgreSQL migration and managed-auth checks: 3 passed in 200.29s, using a disposable schema. The existing isolated Chromium regression suite passed all 5 tests in 52.7s. Ruff, mypy, frontend typecheck and lint passed. The editor reported no errors in either application.
+`document_versions` stores the object key, SHA-256, byte size, and version
+metadata, but does not store a provider name. The existing key format
+`originals/{project_id}/{version_id}` is retained. If the selected Neon
+database has source-version rows whose originals live in MinIO, those objects
+must be copied to the Neon bucket at exactly the same keys before changing the
+runtime endpoint; otherwise original downloads and queued parsing jobs will
+fail.
 
-The real Neon PostgreSQL idempotency suite also passed: `12 passed, 1 warning in 438.58s`. This includes concurrent identical requests and concurrent conflicting payloads, rollback recovery, actor scoping, and authorization rechecks. The warning is Starlette's test-client HTTPX deprecation; no PostgreSQL cases were skipped in this run.
+No inventory or copy was run as part of this change. Do not remove the old
+MinIO volume or credentials. Before cutover, an authorized operator should:
 
-Blocked commands:
+1. Freeze uploads, parsing workers, dispatch, and storage cleanup.
+2. Inventory `storage_key`, `sha256`, and `byte_size` from
+   `document_versions` on the intended Neon branch.
+3. Copy only database-referenced originals from the old MinIO bucket to the
+   new private Neon bucket, preserving every key. Verify each source object's
+   size and SHA-256 against its row before copying, then download and verify
+   each destination object. Do not overwrite an existing destination object;
+   abort on any mismatch.
+4. Keep MinIO intact and retain its endpoint/credentials for rollback. Switch
+   the runtime to the Neon endpoint only after every referenced object has
+   verified. Smoke-test authorized downloads and background parsing, then
+   retain MinIO through the agreed rollback period.
 
-```text
-neon deploy: exit 1
-This neon.ts enables the AI Gateway, which isn't available on the Free plan
-scripts/test_neon_gateway.py: exit 1
-AI Gateway returned HTTP 403; check plan, credits and configuration
-```
+The repository does not yet include an automated MinIO-to-Neon copy utility.
+Do not treat `aws s3 sync` alone as checksum verification. If you cannot
+complete and verify this inventory/copy, keep existing application traffic on
+its current storage endpoint and postpone cutover. No object or database row
+should be deleted or rewritten during migration.
 
-Upgrade at the [organization billing page](https://console.neon.tech/app/org-withered-credit-60821371/billing), rerun `neon deploy`, and rerun the gateway probe before considering all three services verified. No paid-plan change was made by the agent. Next.js also warns that `next start` is not its recommended standalone-output entrypoint; local startup and the real-service browser checks nevertheless passed. Hosting should package and start the generated standalone server.
+The optional Neon AI Gateway remains separate from login. Its variables are listed in [.env.example](../.env.example), and [test_neon_gateway.py](../scripts/test_neon_gateway.py) provides an operator probe. Prior verification encountered HTTP 403 due to gateway plan/access restrictions; removing Neon Auth does not resolve gateway access.
+
+No cloud resources or existing database records were deleted as part of the authentication change. Historical Neon Auth browser checks no longer describe the supported login workflow.

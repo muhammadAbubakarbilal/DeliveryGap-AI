@@ -1,0 +1,193 @@
+{
+  "timestamp": "2026-11-24T11:14:29.184410+00:00",
+  "mode": "single bounded real-provider scope run; synthetic fixture baseline",
+  "provider": "gemini",
+  "operation_id": "6c52e709-69f2-4c16-b745-09577860dccd",
+  "status": "succeeded",
+  "failure": null,
+  "provider_observations": [
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 200,
+      "usage": {
+        "promptTokenCount": 157,
+        "candidatesTokenCount": 21,
+        "totalTokenCount": 431,
+        "thoughtsTokenCount": 253
+      },
+      "measured_cost": null,
+      "elapsed_ms": 2127.124,
+      "max_output_tokens": 4000,
+      "finish_reason": "STOP"
+    },
+    {
+      "attempt": 1,
+      "model": "gemini-embedding-001",
+      "status": 200,
+      "usage": null,
+      "measured_cost": null,
+      "elapsed_ms": 633.327
+    },
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 429,
+      "usage": null,
+      "measured_cost": null,
+      "failure": {
+        "category": "temporarily_unavailable",
+        "retryable": true,
+        "retry_after_seconds": null,
+        "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+      },
+      "elapsed_ms": 461.004,
+      "retry_delay_seconds": 1.0837651588042172
+    },
+    {
+      "attempt": 2,
+      "model": "gemini-2.5-flash",
+      "status": 429,
+      "usage": null,
+      "measured_cost": null,
+      "failure": {
+        "category": "temporarily_unavailable",
+        "retryable": true,
+        "retry_after_seconds": null,
+        "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+      },
+      "elapsed_ms": 241.231,
+      "retry_delay_seconds": 2.4447707276563047
+    },
+    {
+      "attempt": 3,
+      "model": "gemini-2.5-flash",
+      "status": 200,
+      "usage": {
+        "promptTokenCount": 335,
+        "candidatesTokenCount": 97,
+        "totalTokenCount": 665,
+        "thoughtsTokenCount": 233
+      },
+      "measured_cost": null,
+      "elapsed_ms": 2013.328,
+      "max_output_tokens": 4000,
+      "finish_reason": "STOP"
+    }
+  ],
+  "decomposition": {
+    "segments": [
+      {
+        "request_index": 0,
+        "start": 0,
+        "submitted_end": 25,
+        "validated_end": 25,
+        "quote_length": 25,
+        "unique_exact_quote": true,
+        "end_corrected": false
+      }
+    ]
+  },
+  "stage_timings_ms": {
+    "request_decomposition": 2457.442,
+    "embedding": 1025.569,
+    "retrieval": 0.602,
+    "context_construction": 0.036,
+    "classification": 6658.479,
+    "citation_validation": 0.034,
+    "persistence": 4.193
+  },
+  "segment_summary": [
+    {
+      "request_index": 0,
+      "status": "completed",
+      "candidate_count": 1,
+      "classification": "CONFLICT",
+      "citation_valid": true,
+      "validation": null
+    }
+  ],
+  "retrieved_candidate_ids": [
+    "de1a5bb7-2a8f-4b63-ba34-0b22ce0a0b41"
+  ],
+  "findings": [
+    {
+      "id": "2fb475e0-2e4d-4acb-badb-1ab0fa3ac6fe",
+      "revision": 1,
+      "classification": "CONFLICT",
+      "requirement_version_id": "de1a5bb7-2a8f-4b63-ba34-0b22ce0a0b41",
+      "citation_valid": true,
+      "review_status": "pending",
+      "has_exact_input_quote": true,
+      "has_exact_evidence_quote": true
+    }
+  ],
+  "run_outcome": "completed",
+  "human_finding_approval": {
+    "decision": "confirmed",
+    "review_status": "confirmed",
+    "revision": 2
+  },
+  "recovery": {
+    "status": "succeeded",
+    "inference": "deterministic_fallback",
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "provider_observations": [
+      {
+        "attempt": 1,
+        "model": "gemini-2.5-flash",
+        "status": 429,
+        "usage": null,
+        "measured_cost": null,
+        "failure": {
+          "category": "temporarily_unavailable",
+          "retryable": true,
+          "retry_after_seconds": null,
+          "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+        },
+        "elapsed_ms": 453.092,
+        "retry_delay_seconds": 1.1387655533776628
+      },
+      {
+        "attempt": 2,
+        "model": "gemini-2.5-flash",
+        "status": 429,
+        "usage": null,
+        "measured_cost": null,
+        "failure": {
+          "category": "temporarily_unavailable",
+          "retryable": true,
+          "retry_after_seconds": null,
+          "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+        },
+        "elapsed_ms": 251.37,
+        "retry_delay_seconds": 2.2337436980537606
+      },
+      {
+        "attempt": 3,
+        "model": "gemini-2.5-flash",
+        "status": 429,
+        "usage": null,
+        "measured_cost": null,
+        "failure": {
+          "category": "temporarily_unavailable",
+          "retryable": true,
+          "retry_after_seconds": null,
+          "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+        },
+        "elapsed_ms": 278.565
+      }
+    ],
+    "warning": "AI recommendations unavailable (temporarily_unavailable); deterministic fallback used.",
+    "generation_status": "fallback",
+    "provenance": "deterministic_fallback",
+    "corrective_action_count": 1,
+    "suggested_task_count": 0,
+    "clarification_question_count": 0,
+    "draft_client_update_present": false,
+    "missing_information_count": 0,
+    "approval_status": "draft",
+    "execute_before_approval_status": 409
+  }
+}

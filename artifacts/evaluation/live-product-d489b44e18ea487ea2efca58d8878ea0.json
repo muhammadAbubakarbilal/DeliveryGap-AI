@@ -1,0 +1,221 @@
+{
+  "timestamp": "2026-10-27T03:00:29.855292+00:00",
+  "mode": "isolated synthetic API/worker harness; fixture baseline, no human reviews",
+  "stages": {
+    "analysis": {
+      "id": "7cae60d8-51e4-4d0d-b7e6-edf13a9057f3",
+      "kind": "analysis",
+      "status": "failed",
+      "result": {
+        "failure": {
+          "category": "temporarily_unavailable",
+          "retryable": true,
+          "retry_after_seconds": null,
+          "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+        },
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 503,
+            "usage": null,
+            "measured_cost": null,
+            "failure": {
+              "category": "temporarily_unavailable",
+              "retryable": true,
+              "retry_after_seconds": null,
+              "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+            },
+            "elapsed_ms": 1361.106,
+            "retry_delay_seconds": 1.1305393388462426
+          },
+          {
+            "attempt": 2,
+            "model": "gemini-2.5-flash",
+            "status": 503,
+            "usage": null,
+            "measured_cost": null,
+            "failure": {
+              "category": "temporarily_unavailable",
+              "retryable": true,
+              "retry_after_seconds": null,
+              "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+            },
+            "elapsed_ms": 2083.622,
+            "retry_delay_seconds": 2.296202696982692
+          },
+          {
+            "attempt": 3,
+            "model": "gemini-2.5-flash",
+            "status": 503,
+            "usage": null,
+            "measured_cost": null,
+            "failure": {
+              "category": "temporarily_unavailable",
+              "retryable": true,
+              "retry_after_seconds": null,
+              "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+            },
+            "elapsed_ms": 572.57
+          }
+        ],
+        "processing_time_ms": 7733.873,
+        "project_id": "6ffc1b93-7b33-40c3-bb76-0a0cc5b3b230",
+        "operation_id": "7cae60d8-51e4-4d0d-b7e6-edf13a9057f3",
+        "input_text": "Add EUR and GBP checkout.",
+        "baseline_id": "8206d20c-f7d5-41aa-876d-e4da1918ca0f",
+        "config_sha256": "dddbc31bd0b255d817096581af942957c37b7b3de29ab7788e4e407afc29b78c",
+        "baseline_number": 1
+      },
+      "error": "AI provider returned HTTP 503; check plan, quota and configuration",
+      "attempts": 1,
+      "created_at": "2026-10-27T03:00:29.862112",
+      "rows": [],
+      "display_status": "Temporarily unavailable"
+    },
+    "assistant": {
+      "id": "4801329e-3603-48f7-b85e-0eca9f27b838",
+      "kind": "assistant",
+      "status": "succeeded",
+      "result": {
+        "question": "What checkout currency was approved?",
+        "baseline_id": "8206d20c-f7d5-41aa-876d-e4da1918ca0f",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "project-assistant-v1",
+        "prompt_sha256": "80dd491548d74330fbbe9a3e0da2b540339414036761c23ba69ff61df7c27d4f",
+        "semantic_support_review": "pending",
+        "cost": null,
+        "retrieval": "bm25_project_record_retrieval",
+        "corpus_size": 1,
+        "records": [
+          {
+            "id": "dfbf05df-9f45-46c3-b952-a85491681a0b",
+            "code": "requirement",
+            "title": "Checkout",
+            "content": "Approved requirement: Checkout. Checkout accepts USD payments only.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "href": "/projects/6ffc1b93-7b33-40c3-bb76-0a0cc5b3b230/requirements",
+            "source_span_id": "0a952418-8e16-461b-af95-76bfb7327676"
+          }
+        ],
+        "records_sha256": "1f29fee3e07ead61fcae56d9eb76d2329385c2c52d25a7eea0c366fd5e900048",
+        "inference": "provider_response_validated",
+        "inference_provenance": "deterministic_retrieval_plus_llm",
+        "answer": {
+          "statements": [
+            {
+              "text": "The approved checkout currency is USD.",
+              "record_id": "dfbf05df-9f45-46c3-b952-a85491681a0b",
+              "quote": "Checkout accepts USD payments only."
+            }
+          ],
+          "insufficient_evidence": false
+        },
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 328,
+              "candidatesTokenCount": 94,
+              "totalTokenCount": 519,
+              "thoughtsTokenCount": 97
+            },
+            "measured_cost": null,
+            "elapsed_ms": 2296.916
+          }
+        ],
+        "processing_time_ms": 2471.964,
+        "project_id": "6ffc1b93-7b33-40c3-bb76-0a0cc5b3b230",
+        "operation_id": "4801329e-3603-48f7-b85e-0eca9f27b838"
+      },
+      "error": null,
+      "attempts": 1,
+      "created_at": "2026-10-27T03:00:37.612836",
+      "rows": [],
+      "display_status": "Completed"
+    },
+    "delivery": {
+      "id": "cbbd7acc-b4ef-46c4-9daf-ae7be27f5880",
+      "baseline_id": "8206d20c-f7d5-41aa-876d-e4da1918ca0f",
+      "provider": "ai-assisted",
+      "status": "succeeded",
+      "metadata": {
+        "candidate_count": 0,
+        "warning": "AI draft is advisory; deterministic failed-test contradictions remain authoritative.",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "delivery-explanation-v2",
+        "prompt_sha256": "f98788d977547579367c40ca8603c2140216a9897bb59fddf419758e8cf6e953",
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 503,
+            "usage": null,
+            "measured_cost": null,
+            "failure": {
+              "category": "temporarily_unavailable",
+              "retryable": true,
+              "retry_after_seconds": null,
+              "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+            },
+            "elapsed_ms": 27766.238,
+            "retry_delay_seconds": 1.2352820125592525
+          },
+          {
+            "attempt": 2,
+            "model": "gemini-2.5-flash",
+            "status": 503,
+            "usage": null,
+            "measured_cost": null,
+            "failure": {
+              "category": "temporarily_unavailable",
+              "retryable": true,
+              "retry_after_seconds": null,
+              "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+            },
+            "elapsed_ms": 6549.684,
+            "retry_delay_seconds": 2.2331704587489773
+          },
+          {
+            "attempt": 3,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 242,
+              "candidatesTokenCount": 174,
+              "totalTokenCount": 1504,
+              "thoughtsTokenCount": 1088
+            },
+            "measured_cost": null,
+            "elapsed_ms": 6209.98
+          }
+        ],
+        "processing_time_ms": 44155.136
+      },
+      "error": null,
+      "created_at": "2026-10-27T03:01:24.258504Z",
+      "findings": [
+        {
+          "id": "c5bfde38-1479-4c6e-8e6e-2f4c730668df",
+          "run_id": "cbbd7acc-b4ef-46c4-9daf-ae7be27f5880",
+          "baseline_id": "8206d20c-f7d5-41aa-876d-e4da1918ca0f",
+          "requirement_version_id": "dfbf05df-9f45-46c3-b952-a85491681a0b",
+          "assessment": "no_linked_evidence",
+          "explanation": "No accepted delivery evidence is currently linked to this approved requirement. This represents an evidence gap, not a definitive indication that implementation is missing.",
+          "supporting_evidence_ids": [],
+          "contradictory_evidence_ids": [],
+          "missing_evidence": "No accepted evidence linked",
+          "next_action": "Identify and link relevant delivery evidence, such as a task, test, pull request, or deployment record, for review.",
+          "review_status": "pending",
+          "revision": 1,
+          "reviewed_by": null,
+          "reviewed_at": null
+        }
+      ]
+    }
+  }
+}

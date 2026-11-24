@@ -114,6 +114,35 @@ def test_demo_seed_refuses_nonlocal_api_urls(monkeypatch: pytest.MonkeyPatch) ->
         demo.require_local_url("http://user:password@localhost:8000")
 
 
+def test_demo_seed_reuses_one_existing_project_namespace() -> None:
+    project = {
+        "name": f"{demo.PROJECT_NAME} (demo-0e3a6247)",
+        "description": demo.PROJECT_DESCRIPTION,
+    }
+
+    assert demo.namespace_for_existing_demo([project]) == "demo-0e3a6247-"
+    assert (
+        demo.namespace_for_existing_demo(
+            [{"name": demo.PROJECT_NAME, "description": demo.PROJECT_DESCRIPTION}]
+        )
+        == ""
+    )
+    assert demo.namespace_for_existing_demo([]) == ""
+
+
+def test_demo_seed_refuses_ambiguous_or_conflicting_project_names() -> None:
+    project = {
+        "name": f"{demo.PROJECT_NAME} (demo-0e3a6247)",
+        "description": demo.PROJECT_DESCRIPTION,
+    }
+    with pytest.raises(demo.DemoSeedError, match="Multiple synthetic demo projects"):
+        demo.namespace_for_existing_demo([project, project])
+    with pytest.raises(demo.DemoSeedError, match="different details"):
+        demo.namespace_for_existing_demo(
+            [{"name": demo.PROJECT_NAME, "description": "Unrelated project"}]
+        )
+
+
 def test_shopflow_scope_parses_to_one_exact_usd_requirement_span() -> None:
     content = demo.SCOPE_PATH.read_bytes()
     spans, warning = parse_original("scope.md", content)
@@ -121,3 +150,78 @@ def test_shopflow_scope_parses_to_one_exact_usd_requirement_span() -> None:
 
     assert warning is None
     assert len(matches) == 1
+
+
+def test_complete_showcase_is_repeatable_and_preserves_baselines(client, login, database):
+    from app.main import app
+    from app.operation_jobs import execute_with
+    from app.source_jobs import run_parse
+    from app.source_storage import get_storage
+    from test_sources import MemoryStorage
+
+    storage = MemoryStorage()
+    app.dependency_overrides[get_storage] = lambda: storage
+    login()
+
+    class LocalApi:
+        def request(self, method, path, *, body=None, idempotency_key=None):
+            headers = {"Idempotency-Key": idempotency_key} if idempotency_key else {}
+            response = client.request(method, path, json=body, headers=headers)
+            assert response.is_success, response.text
+            result = response.json()
+            if method == "POST" and path.endswith("/documents/manual"):
+                run_parse(database, storage, result["job_id"])
+            if method == "POST" and path.endswith("/reports"):
+                execute_with(database, result["id"])
+            return result
+
+    try:
+        api = LocalApi()
+        first = demo.seed_complete(api)
+        second = demo.seed_complete(api)
+        assert first["project_id"] == second["project_id"]
+        assert first["showcase_baseline"] == second["showcase_baseline"]
+        assert first["report_operation"] == second["report_operation"]
+        base = f"/api/v1/projects/{first['project_id']}"
+        baselines = client.get(base + "/baselines").json()
+        assert sorted(len(b["items"]) for b in baselines) == [1, 5]
+        assert len(client.get(base + "/artifacts").json()) == 7
+        runs = client.get(base + "/analysis").json()
+        assert len(runs) == 5
+        assert all(run["provider"] == "manual" for run in runs)
+        findings = [run["findings"][0] for run in runs]
+        assert {f["classification"] for f in findings} == {
+            "IN_SCOPE",
+            "CONFLICT",
+            "POTENTIAL_SCOPE_ADDITION",
+            "AMBIGUOUS",
+            "INSUFFICIENT_EVIDENCE",
+        }
+        assert sum(f["review_status"] == "pending" for f in findings) == 2
+        overview = client.get(
+            base + "/overview",
+            params={
+                "baseline_id": first["showcase_baseline"]["id"],
+            },
+        ).json()
+        assert overview["requirements"] == 5
+        assert overview["accepted_current_evidence"] == 3
+        assert overview["missing_current_evidence"] == 2
+        assert client.get(base).json()["external_ai_consent"] is False
+        report_id = first["report_operation"]["result"]["report_id"]
+        snapshot = client.get(base + f"/reports/{report_id}").json()
+        assert len(snapshot["requirements"]) == 5
+        assert len(snapshot["findings"]) == 5
+        for format in ("md", "csv"):
+            download = client.get(base + f"/reports/{report_id}/download?format={format}")
+            assert download.status_code == 200
+            assert "Synthetic scripted demonstration" in download.text
+        demo.seed_agency(api, first)
+        demo.seed_agency(api, first)
+        assert len(client.get("/api/v1/clients").json()) == 1
+        assert len(client.get(base + "/milestones").json()) == 1
+        assert client.get(base + "/plan").json()["target_date"] == "2026-12-01"
+        login("outsider")
+        assert client.get(base + f"/reports/{report_id}").status_code == 404
+    finally:
+        app.dependency_overrides.pop(get_storage, None)

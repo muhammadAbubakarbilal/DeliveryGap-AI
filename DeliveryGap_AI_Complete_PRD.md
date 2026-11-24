@@ -429,7 +429,8 @@ Recommended MVP uses `delivery_artifacts(kind=test)` with `test_result` in typed
 - Foreign keys prevent cross-project linking; service layer *also* checks both objects belong to the same project.
 - Use `version`/optimistic update check on concurrently edited drafts and finding reviews.
 - Unique `analysis_runs` idempotency key per caller/request; job payloads contain only persistent IDs, not raw secret-bearing documents.
-- Soft archive of projects; avoid deleting historical baseline/evaluation references during MVP.
+- Keep projects in distinct active, completed/delivered, and archived lifecycle states. Completed and archived projects are read-only until a lead or administrator reopens them.
+- Soft-archive and restore clients, tasks, and milestones where appropriate; retain project associations, evidence links, artifact revisions, and audit history. Do not physically delete historical source, baseline, decision, or evidence records during MVP.
 
 # 8. Detailed AI/ML architecture
 

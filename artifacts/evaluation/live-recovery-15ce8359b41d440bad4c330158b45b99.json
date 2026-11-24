@@ -1,0 +1,35 @@
+{
+  "mode": "isolated SQLite synthetic recovery; no external communication",
+  "status": "succeeded",
+  "metadata": {
+    "inference": "ai_generated",
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "prompt_version": "recovery-recommendation-v1",
+    "prompt_sha256": "ae209fb89cc3d88f3fe7caed7e2cc1bed4a268ff8ed590702d519bf9ba500cc1",
+    "provider_observations": [
+      {
+        "attempt": 1,
+        "model": "gemini-2.5-flash",
+        "status": 200,
+        "usage": {
+          "promptTokenCount": 339,
+          "candidatesTokenCount": 824,
+          "totalTokenCount": 2809,
+          "thoughtsTokenCount": 1646
+        },
+        "measured_cost": null,
+        "elapsed_ms": 11397.359,
+        "max_output_tokens": 4000,
+        "finish_reason": "STOP"
+      }
+    ],
+    "recovery_plan_id": "87a40d0f-6615-46c4-9efd-da19258856a7",
+    "warning": null
+  },
+  "generation_status": "completed",
+  "provenance": "ai_generated",
+  "approval_status": "draft",
+  "execute_before_approval_status": 409,
+  "task_count": 0
+}

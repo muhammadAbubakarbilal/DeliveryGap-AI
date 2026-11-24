@@ -3,8 +3,8 @@ import tempfile
 from pathlib import Path
 from typing import Protocol
 
-import boto3  # type: ignore[import-untyped]
-from botocore.config import Config  # type: ignore[import-untyped]
+import boto3
+from botocore.config import Config
 
 from app.config import get_settings
 
@@ -25,8 +25,14 @@ class S3Storage:
             endpoint_url=settings.s3_endpoint,
             aws_access_key_id=settings.s3_access_key,
             aws_secret_access_key=settings.s3_secret_key,
-            region_name="us-east-1",
-            config=Config(connect_timeout=5, read_timeout=20, retries={"max_attempts": 2}),
+            region_name=settings.s3_region,
+            config=Config(
+                signature_version="s3v4",
+                connect_timeout=5,
+                read_timeout=20,
+                retries={"max_attempts": 2},
+                s3={"addressing_style": "path"},
+            ),
         )
 
     def put(self, key: str, content: bytes) -> None:

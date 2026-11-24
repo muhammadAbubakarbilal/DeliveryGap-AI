@@ -8,6 +8,7 @@ import time
 from collections.abc import Callable
 
 from app.db import SessionLocal
+from app.integration_jobs import enqueue_due_jira_syncs
 from app.models import now
 from app.operation_jobs import execute_with
 from app.operation_models import Operation
@@ -57,6 +58,7 @@ def process_once(
 ) -> int:
     source_ids: list[str] = []
     dispatch_sources(factory, lambda job_id, _delivery_id: source_ids.append(job_id))
+    enqueue_due_jira_syncs(factory)
     storage = storage_factory()
     for job_id in dict.fromkeys(source_ids):
         run_parse(factory, storage, job_id)

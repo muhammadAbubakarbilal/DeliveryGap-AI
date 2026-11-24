@@ -1,0 +1,666 @@
+{
+  "timestamp": "2026-11-24T11:13:46.576872+00:00",
+  "mode": "isolated synthetic API/worker harness; fixture baseline, no human reviews",
+  "stages": {
+    "analysis": {
+      "id": "cbc76c85-dbcc-4b44-bf5a-2b3d845c6a5d",
+      "kind": "analysis",
+      "status": "succeeded",
+      "result": {
+        "run_id": "28cd5aea-f558-41d6-a6ca-e881af1bbd35",
+        "trace_id": "cbc76c85-dbcc-4b44-bf5a-2b3d845c6a5d",
+        "operation_id": "cbc76c85-dbcc-4b44-bf5a-2b3d845c6a5d",
+        "failure": null,
+        "decomposition": {
+          "segments": [
+            {
+              "request_index": 0,
+              "start": 0,
+              "submitted_end": 25,
+              "validated_end": 25,
+              "quote_length": 25,
+              "unique_exact_quote": true,
+              "end_corrected": false
+            }
+          ]
+        },
+        "input_text": "Add EUR and GBP checkout.",
+        "project_id": "48ab9abf-5a66-4d58-b4cd-2ae0a0888e51",
+        "baseline_id": "56d32542-c450-4048-aa74-7b1798e54376",
+        "retrieval_backend": "python_exact_sqlite",
+        "semantic_support_review": "pending_human_review",
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 157,
+              "candidatesTokenCount": 21,
+              "totalTokenCount": 431,
+              "thoughtsTokenCount": 253
+            },
+            "measured_cost": null,
+            "elapsed_ms": 2136.396,
+            "max_output_tokens": 4000,
+            "finish_reason": "STOP"
+          },
+          {
+            "attempt": 1,
+            "model": "gemini-embedding-001",
+            "status": 200,
+            "usage": null,
+            "measured_cost": null,
+            "elapsed_ms": 604.771
+          },
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 338,
+              "candidatesTokenCount": 95,
+              "totalTokenCount": 691,
+              "thoughtsTokenCount": 258
+            },
+            "measured_cost": null,
+            "elapsed_ms": 2903.439,
+            "max_output_tokens": 4000,
+            "finish_reason": "STOP"
+          }
+        ],
+        "outcome": "completed",
+        "message": "Analyzed 1 atomic request(s).",
+        "request_count": 1,
+        "request_segments": [
+          {
+            "request_index": 0,
+            "start": 0,
+            "end": 25,
+            "text": "Add EUR and GBP checkout.",
+            "status": "completed",
+            "candidate_count": 1,
+            "candidates": [
+              {
+                "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+                "code": "REQ-001",
+                "title": "Checkout",
+                "content": "Checkout accepts USD payments only.",
+                "source_quote": "Checkout accepts USD payments only.",
+                "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+                "text": "Checkout\nCheckout accepts USD payments only.\nCheckout accepts USD payments only.",
+                "lexical_rank": 1,
+                "bm25_score": 0.4520718281385128,
+                "semantic_rank": 1,
+                "cosine_similarity": 0.6538764617632522,
+                "fused_rank": 1,
+                "rrf_score": 0.03278688524590164
+              }
+            ],
+            "retrieval_rankings": {
+              "lexical": [
+                {
+                  "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+                  "code": "REQ-001",
+                  "title": "Checkout",
+                  "content": "Checkout accepts USD payments only.",
+                  "source_quote": "Checkout accepts USD payments only.",
+                  "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+                  "text": "Checkout\nCheckout accepts USD payments only.\nCheckout accepts USD payments only.",
+                  "lexical_rank": 1,
+                  "bm25_score": 0.4520718281385128,
+                  "semantic_rank": 1,
+                  "cosine_similarity": 0.6538764617632522,
+                  "fused_rank": 1,
+                  "rrf_score": 0.03278688524590164
+                }
+              ],
+              "semantic": [
+                {
+                  "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+                  "code": "REQ-001",
+                  "title": "Checkout",
+                  "content": "Checkout accepts USD payments only.",
+                  "source_quote": "Checkout accepts USD payments only.",
+                  "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+                  "text": "Checkout\nCheckout accepts USD payments only.\nCheckout accepts USD payments only.",
+                  "lexical_rank": 1,
+                  "bm25_score": 0.4520718281385128,
+                  "semantic_rank": 1,
+                  "cosine_similarity": 0.6538764617632522,
+                  "fused_rank": 1,
+                  "rrf_score": 0.03278688524590164
+                }
+              ],
+              "hybrid": [
+                {
+                  "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+                  "code": "REQ-001",
+                  "title": "Checkout",
+                  "content": "Checkout accepts USD payments only.",
+                  "source_quote": "Checkout accepts USD payments only.",
+                  "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+                  "text": "Checkout\nCheckout accepts USD payments only.\nCheckout accepts USD payments only.",
+                  "lexical_rank": 1,
+                  "bm25_score": 0.4520718281385128,
+                  "semantic_rank": 1,
+                  "cosine_similarity": 0.6538764617632522,
+                  "fused_rank": 1,
+                  "rrf_score": 0.03278688524590164
+                }
+              ]
+            },
+            "classification": "CONFLICT",
+            "summary": "The request to add EUR and GBP checkout directly conflicts with the current approved baseline, which explicitly states that checkout accepts USD payments only.",
+            "evidence_quote": "Checkout accepts USD payments only.",
+            "citation_valid": true
+          }
+        ],
+        "diagnostics": [
+          {
+            "request_index": 0,
+            "classification": "CONFLICT",
+            "summary": "The request to add EUR and GBP checkout directly conflicts with the current approved baseline, which explicitly states that checkout accepts USD payments only.",
+            "citation_valid": true,
+            "citation_validation": {
+              "input_quote_valid": true,
+              "baseline_evidence_valid": true,
+              "condition": "valid",
+              "requirement_version_id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+              "evidence_quote": "Checkout accepts USD payments only."
+            },
+            "input_quote": "EUR and GBP checkout",
+            "citation_validation_ms": 0.021
+          }
+        ],
+        "retrieval_method": "bm25+gemini-gemini-embedding-001-rrf-v1",
+        "retrieval_candidates": [
+          {
+            "request_index": 0,
+            "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+            "code": "REQ-001",
+            "title": "Checkout",
+            "content": "Checkout accepts USD payments only.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+            "text": "Checkout\nCheckout accepts USD payments only.\nCheckout accepts USD payments only.",
+            "lexical_rank": 1,
+            "bm25_score": 0.4520718281385128,
+            "semantic_rank": 1,
+            "cosine_similarity": 0.6538764617632522,
+            "fused_rank": 1,
+            "rrf_score": 0.03278688524590164
+          }
+        ],
+        "model_metadata": {
+          "provider": "gemini",
+          "completion_model": "gemini-2.5-flash",
+          "embedding_model": "gemini-embedding-001",
+          "embedding_dimensions": 1024
+        },
+        "prompt_versions": {
+          "analysis": "analysis-v1",
+          "analysis_sha256": "9bb453461a49470ca566af63b9aa91545a1a449f4cc11364d0dd3660fd2bb9a9",
+          "decomposition": "request-decomposition-v2-exact-span",
+          "decomposition_sha256": "d7fb6a87602d45a12803fe9f20cfe4cb76d96716a7b98f7a452013cfa56a8833"
+        },
+        "experiment_config": {
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "prompt_version": "analysis-v1",
+          "prompt_sha256": "9bb453461a49470ca566af63b9aa91545a1a449f4cc11364d0dd3660fd2bb9a9",
+          "decomposition_prompt_version": "request-decomposition-v2-exact-span",
+          "decomposition_prompt_sha256": "d7fb6a87602d45a12803fe9f20cfe4cb76d96716a7b98f7a452013cfa56a8833",
+          "decomposition_schema_sha256": "11e54ab81e0ec0720b107d4dfd3643932b8ca00e855b4c83e39baefd2b8792a2",
+          "analysis_schema_sha256": "44c14f540200a5edaf5455545de8a138fa9be6ceb5b825f28df3512122d86a35",
+          "retrieval": "bm25+gemini-gemini-embedding-001-rrf-v1",
+          "embedding_model": "gemini-embedding-001",
+          "embedding_cache_key": "gemini:gemini-embedding-001:title-content-quote-v1",
+          "representation_version": "title-content-quote-v1",
+          "query_instruction": "Instruct: Given a software change request, retrieve approved requirements that describe the same behavior or an explicit incompatible condition.\nQuery: ",
+          "embedding_dimensions": 1024,
+          "lexical_candidates": 40,
+          "semantic_candidates": 40,
+          "rrf_k": 60,
+          "top_k": 5,
+          "max_attempts": 3,
+          "max_output_tokens": 4000,
+          "max_completion_calls": 11,
+          "max_atomic_requests": 10,
+          "max_embedding_inputs": 1010,
+          "embedding_batch_size": 64
+        },
+        "config_sha256": "84331c33498b528e5421011b3f37ec143ce3121dc3e1b4d796a7e4a887825ce0",
+        "processing_time_ms": 6749.513,
+        "stage_timings_ms": {
+          "request_decomposition": 2529.615,
+          "embedding": 904.135,
+          "retrieval": 0.877,
+          "context_construction": 0.04,
+          "classification": 3269.681,
+          "citation_validation": 0.021,
+          "persistence": 2.458
+        },
+        "trace_stages": [
+          {
+            "name": "request_decomposition",
+            "latency_ms": 2529.615,
+            "status": "completed"
+          },
+          {
+            "name": "embedding",
+            "latency_ms": 904.135,
+            "status": "completed"
+          },
+          {
+            "name": "retrieval",
+            "latency_ms": 0.877,
+            "status": "completed"
+          },
+          {
+            "name": "context_construction",
+            "latency_ms": 0.04,
+            "status": "completed"
+          },
+          {
+            "name": "classification",
+            "latency_ms": 3269.681,
+            "status": "completed"
+          },
+          {
+            "name": "citation_validation",
+            "latency_ms": 0.021,
+            "status": "completed"
+          },
+          {
+            "name": "persistence",
+            "latency_ms": 2.458,
+            "status": "completed"
+          }
+        ],
+        "retry_count": 0,
+        "warning": "Hybrid retrieval ranks candidates; scores are not confidence values. Model quality has not been evaluated on human-reviewed held-out data.",
+        "baseline_number": 1
+      },
+      "error": null,
+      "attempts": 1,
+      "created_at": "2026-11-24T11:13:46.597846",
+      "rows": [],
+      "display_status": "Needs human review"
+    },
+    "assistant": {
+      "id": "c2c450d4-dd60-4938-9f4f-e38755d939b6",
+      "kind": "assistant",
+      "status": "succeeded",
+      "result": {
+        "question": "What checkout currency was approved?",
+        "baseline_id": "56d32542-c450-4048-aa74-7b1798e54376",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "project-assistant-v1",
+        "prompt_sha256": "80dd491548d74330fbbe9a3e0da2b540339414036761c23ba69ff61df7c27d4f",
+        "semantic_support_review": "pending",
+        "cost": null,
+        "retrieval": "project_hybrid_bm25_embedding_rrf",
+        "retrieval_rankings": {
+          "lexical": [
+            {
+              "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+              "code": "requirement",
+              "title": "Checkout",
+              "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "lexical_rank": 1,
+              "bm25_score": 0.8674065486962486,
+              "semantic_rank": 2,
+              "cosine_similarity": 0.7344144318169925,
+              "fused_rank": null,
+              "rrf_score": null
+            },
+            {
+              "id": "cd64224b-115e-4ea2-adc3-f978e09a2fc7",
+              "code": "finding",
+              "title": "The request to add EUR and GBP checkout directly conflicts with the current approved baseline, which explicitly states that checkout accepts USD payments only.",
+              "source_span_id": "",
+              "lexical_rank": 2,
+              "bm25_score": 0.7398159782810684,
+              "semantic_rank": 1,
+              "cosine_similarity": 0.7727111080346052,
+              "fused_rank": null,
+              "rrf_score": null
+            },
+            {
+              "id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "code": "source_document",
+              "title": "Scope \u00b7 manual-source.txt \u00b7 Line 1",
+              "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "lexical_rank": 3,
+              "bm25_score": 0.19571556547231825,
+              "semantic_rank": 3,
+              "cosine_similarity": 0.6971617357126639,
+              "fused_rank": null,
+              "rrf_score": null
+            }
+          ],
+          "semantic": [
+            {
+              "id": "cd64224b-115e-4ea2-adc3-f978e09a2fc7",
+              "code": "finding",
+              "title": "The request to add EUR and GBP checkout directly conflicts with the current approved baseline, which explicitly states that checkout accepts USD payments only.",
+              "source_span_id": "",
+              "lexical_rank": 2,
+              "bm25_score": 0.7398159782810684,
+              "semantic_rank": 1,
+              "cosine_similarity": 0.7727111080346052,
+              "fused_rank": null,
+              "rrf_score": null
+            },
+            {
+              "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+              "code": "requirement",
+              "title": "Checkout",
+              "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "lexical_rank": 1,
+              "bm25_score": 0.8674065486962486,
+              "semantic_rank": 2,
+              "cosine_similarity": 0.7344144318169925,
+              "fused_rank": null,
+              "rrf_score": null
+            },
+            {
+              "id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "code": "source_document",
+              "title": "Scope \u00b7 manual-source.txt \u00b7 Line 1",
+              "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "lexical_rank": 3,
+              "bm25_score": 0.19571556547231825,
+              "semantic_rank": 3,
+              "cosine_similarity": 0.6971617357126639,
+              "fused_rank": null,
+              "rrf_score": null
+            }
+          ],
+          "hybrid": [
+            {
+              "id": "cd64224b-115e-4ea2-adc3-f978e09a2fc7",
+              "code": "finding",
+              "title": "The request to add EUR and GBP checkout directly conflicts with the current approved baseline, which explicitly states that checkout accepts USD payments only.",
+              "source_span_id": "",
+              "lexical_rank": 2,
+              "bm25_score": 0.7398159782810684,
+              "semantic_rank": 1,
+              "cosine_similarity": 0.7727111080346052,
+              "fused_rank": 1,
+              "rrf_score": 0.03252247488101534
+            },
+            {
+              "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+              "code": "requirement",
+              "title": "Checkout",
+              "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "lexical_rank": 1,
+              "bm25_score": 0.8674065486962486,
+              "semantic_rank": 2,
+              "cosine_similarity": 0.7344144318169925,
+              "fused_rank": 2,
+              "rrf_score": 0.03252247488101534
+            },
+            {
+              "id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "code": "source_document",
+              "title": "Scope \u00b7 manual-source.txt \u00b7 Line 1",
+              "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+              "lexical_rank": 3,
+              "bm25_score": 0.19571556547231825,
+              "semantic_rank": 3,
+              "cosine_similarity": 0.6971617357126639,
+              "fused_rank": 3,
+              "rrf_score": 0.031746031746031744
+            }
+          ]
+        },
+        "retrieval_parameters": {
+          "candidate_limit": 40,
+          "top_k": 5,
+          "rrf_k": 60,
+          "embedding_dimensions": 1024,
+          "embedding_model": "gemini-embedding-001"
+        },
+        "retrieval_provenance": {
+          "method": "BM25 + embedding cosine similarity + reciprocal rank fusion",
+          "scores_are_confidence": false
+        },
+        "corpus_size": 3,
+        "records": [
+          {
+            "id": "cd64224b-115e-4ea2-adc3-f978e09a2fc7",
+            "code": "finding",
+            "title": "The request to add EUR and GBP checkout directly conflicts with the current approved baseline, which explicitly states that checkout accepts USD payments only.",
+            "content": "Proposed finding: The request to add EUR and GBP checkout directly conflicts with the current approved baseline, which explicitly states that checkout accepts USD payments only.. Classification: CONFLICT. Review status: pending.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "href": "/projects/48ab9abf-5a66-4d58-b4cd-2ae0a0888e51/analysis#findings",
+            "source_span_id": ""
+          },
+          {
+            "id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+            "code": "requirement",
+            "title": "Checkout",
+            "content": "Approved requirement: Checkout. Checkout accepts USD payments only.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "href": "/projects/48ab9abf-5a66-4d58-b4cd-2ae0a0888e51/requirements",
+            "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518"
+          },
+          {
+            "id": "9a87fdc8-3416-4bfa-812e-da165102a518",
+            "code": "source_document",
+            "title": "Scope \u00b7 manual-source.txt \u00b7 Line 1",
+            "content": "Source document passage from Scope, manual-source.txt, Line 1: Checkout accepts USD payments only.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "href": "/projects/48ab9abf-5a66-4d58-b4cd-2ae0a0888e51/documents/81a3be3e-e6ff-45eb-ae0f-abe357c3fe0a",
+            "source_span_id": "9a87fdc8-3416-4bfa-812e-da165102a518"
+          }
+        ],
+        "records_sha256": "4b5950a7695734a5feb3084c2545a8001f0f44f446554e90bc3c0d84564d1a16",
+        "inference": "provider_response_validated",
+        "inference_provenance": "deterministic_retrieval_plus_llm",
+        "answer": {
+          "statements": [
+            {
+              "text": "Checkout accepts USD payments only.",
+              "record_id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+              "quote": "Checkout accepts USD payments only."
+            }
+          ],
+          "insufficient_evidence": false
+        },
+        "stage_timings_ms": {
+          "retrieval_embedding": 1145.639,
+          "hybrid_ranking": 3.456,
+          "completion": 2884.503,
+          "citation_validation": 0.013
+        },
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-embedding-001",
+            "status": 200,
+            "usage": null,
+            "measured_cost": null,
+            "elapsed_ms": 723.139
+          },
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 727,
+              "candidatesTokenCount": 92,
+              "totalTokenCount": 1132,
+              "thoughtsTokenCount": 313
+            },
+            "measured_cost": null,
+            "elapsed_ms": 2582.712,
+            "max_output_tokens": 2500,
+            "finish_reason": "STOP"
+          }
+        ],
+        "processing_time_ms": 4071.028,
+        "project_id": "48ab9abf-5a66-4d58-b4cd-2ae0a0888e51",
+        "operation_id": "c2c450d4-dd60-4938-9f4f-e38755d939b6",
+        "trace_id": "c2c450d4-dd60-4938-9f4f-e38755d939b6"
+      },
+      "error": null,
+      "attempts": 1,
+      "created_at": "2026-11-24T11:13:53.387179",
+      "rows": [],
+      "display_status": "Needs human review"
+    },
+    "delivery": {
+      "id": "2b8d5620-d95f-4aaf-b4af-233b3a098b53",
+      "baseline_id": "56d32542-c450-4048-aa74-7b1798e54376",
+      "provider": "ai-assisted",
+      "status": "succeeded",
+      "metadata": {
+        "candidate_count": 0,
+        "warning": "AI draft is advisory; deterministic failed-test contradictions remain authoritative.",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "delivery-explanation-v2",
+        "prompt_sha256": "d3a479fa9cb8301331f6aef944ee04c8185eda3df6d328a8093c44d51fc607f9",
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 241,
+              "candidatesTokenCount": 177,
+              "totalTokenCount": 1326,
+              "thoughtsTokenCount": 908
+            },
+            "measured_cost": null,
+            "elapsed_ms": 5535.732,
+            "max_output_tokens": 4000,
+            "finish_reason": "STOP"
+          }
+        ],
+        "processing_time_ms": 5841.964
+      },
+      "error": null,
+      "created_at": "2026-11-24T11:14:03.356557Z",
+      "findings": [
+        {
+          "id": "ae449081-896f-47bc-a9de-5bc6585f22e2",
+          "run_id": "2b8d5620-d95f-4aaf-b4af-233b3a098b53",
+          "baseline_id": "56d32542-c450-4048-aa74-7b1798e54376",
+          "requirement_version_id": "eec756d3-cb96-4be8-a658-53f5a82661bb",
+          "assessment": "no_linked_evidence",
+          "explanation": "No accepted evidence has been linked to demonstrate the implementation of this requirement. This indicates an absence of verifiable delivery records, not necessarily a lack of implementation.",
+          "supporting_evidence_ids": [],
+          "contradictory_evidence_ids": [],
+          "missing_evidence": "No accepted evidence linked",
+          "next_action": "Investigate potential delivery records such as tasks, tests, pull requests, or deployment logs to link relevant evidence to this requirement.",
+          "review_status": "pending",
+          "revision": 1,
+          "reviewed_by": null,
+          "reviewed_at": null
+        }
+      ]
+    },
+    "recovery": {
+      "operation": {
+        "id": "03334b5d-084d-46e8-9582-280d684b9ad5",
+        "kind": "recovery_recommendation",
+        "status": "succeeded",
+        "result": {
+          "inference": "deterministic_fallback",
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "prompt_version": "recovery-recommendation-v1",
+          "prompt_sha256": "ae209fb89cc3d88f3fe7caed7e2cc1bed4a268ff8ed590702d519bf9ba500cc1",
+          "provider_observations": [
+            {
+              "attempt": 1,
+              "model": "gemini-2.5-flash",
+              "status": 200,
+              "usage": {
+                "promptTokenCount": 476,
+                "candidatesTokenCount": 1102,
+                "totalTokenCount": 3263,
+                "thoughtsTokenCount": 1685
+              },
+              "measured_cost": null,
+              "elapsed_ms": 13644.072,
+              "max_output_tokens": 4000,
+              "finish_reason": "STOP"
+            }
+          ],
+          "recovery_plan_id": "6b3fb158-8f61-425b-b92c-96507876f54c",
+          "warning": "AI recommendations failed output validation; deterministic fallback used."
+        },
+        "error": null,
+        "attempts": 1,
+        "created_at": "2026-11-24T11:14:03.422204",
+        "rows": [],
+        "display_status": "Completed"
+      },
+      "plan": {
+        "id": "6b3fb158-8f61-425b-b92c-96507876f54c",
+        "risk_id": "ca0e8d17-0dff-4f60-9797-dff177864bdb",
+        "title": "Recovery plan for Approved requirement has no accepted delivery evidence",
+        "rationale": "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing.",
+        "actions": [
+          {
+            "type": "create_draft_task",
+            "title": "Recovery: Approved requirement has no accepted delivery evidence",
+            "description": "Requirement eec756d3-cb96-4be8-a658-53f5a82661bb has no accepted task, test, pull request, deployment, or manual evidence link in this baseline.",
+            "acceptance_criteria": "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing.",
+            "requirement_ids": [],
+            "evidence_refs": []
+          }
+        ],
+        "recommendations": {
+          "corrective_actions": [
+            "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing."
+          ],
+          "suggested_tasks": [],
+          "clarification_questions": [],
+          "draft_client_update": null,
+          "missing_information": []
+        },
+        "generation_warning": "AI recommendations failed output validation; deterministic fallback used.",
+        "generation_status": "fallback",
+        "generation_operation_id": "03334b5d-084d-46e8-9582-280d684b9ad5",
+        "status": "draft",
+        "provenance": "deterministic_fallback",
+        "created_by": "admin",
+        "approved_by": null,
+        "approved_at": null,
+        "executed_at": null,
+        "created_at": "2026-11-24T11:14:03.422204"
+      }
+    }
+  },
+  "decomposition_diagnostic": {
+    "source_length": 25,
+    "spans": [
+      {
+        "start": 0,
+        "end": 25,
+        "quote_length": 25,
+        "exact_slice": true,
+        "quote_occurrences": 1
+      }
+    ]
+  },
+  "validated_decomposition": [
+    {
+      "request_index": 0,
+      "start": 0,
+      "submitted_end": 25,
+      "validated_end": 25,
+      "quote_length": 25,
+      "unique_exact_quote": true,
+      "end_corrected": false
+    }
+  ]
+}

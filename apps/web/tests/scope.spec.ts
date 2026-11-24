@@ -22,6 +22,8 @@ test.beforeAll(async ({ playwright, baseURL }) => {
 async function openWorkspace(page: Page, role: Role = "admin") {
   await page.context().addCookies(sessionCookies[role]!);
   await page.goto("/projects");
+  // New acceptance projects can push the seeded project beyond the first page.
+  await page.getByRole("textbox", {name: "Search projects"}).fill("ShopFlow Checkout");
 }
 
 async function enableExternalAi(page: Page) {
@@ -33,26 +35,100 @@ async function enableExternalAi(page: Page) {
   await expect(enabledMessage).toBeVisible();
 }
 
+async function navigateProjectSection(page: Page, name: string) {
+  const workflow = page.getByRole("navigation", { name: "Project workflow", exact: true });
+  const link = workflow.getByRole("link", { name, exact: true });
+  if (!(await link.isVisible())) await page.getByText("More project tools", { exact: true }).click();
+  await link.click();
+}
+
 test("source upload parses and original download preserves its bytes", async ({ page }) => {
   await openWorkspace(page, "admin");
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "ShopFlow Checkout" }) }).click();
-  await page.getByRole("link", { name: "Documents and sources", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Project workflow", exact: true })).toBeVisible();
+  await navigateProjectSection(page, "Sources");
   await page.getByRole("textbox", { name: "Document title", exact: true }).fill("Uploaded delivery scope");
   const original = "The application shall preserve immutable delivery evidence.";
   await page.getByLabel("Source file").setInputFiles({name:"delivery.txt", mimeType:"text/plain", buffer:Buffer.from(original)});
   await page.getByRole("button", { name:"Upload source", exact:true }).click();
   await page.getByRole("link", {name:"Uploaded delivery scope", exact:true}).click();
-  await expect(page.getByText(original, {exact:true})).toBeVisible();
+  await expect(page).toHaveURL(/\/documents\/[^/]+$/, { timeout: 15_000 });
+  await expect(page.getByText(original, {exact:true})).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: "Reading layout", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Exact text", exact: true }).click();
+  expect(await page.locator(".reader-exact").textContent()).toBe(original);
+  await page.getByRole("button", { name: "Reading layout", exact: true }).click();
+  await page.getByRole("navigation", { name: "Source locations", exact: true }).getByRole("link").first().click();
+  await expect(page).toHaveURL(/#span-/);
+  await page.getByRole("button", { name: "Add a new version", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Add a new version", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Close version upload", exact: true }).click();
   const link = page.getByRole("link", {name:"Download original", exact:true});
   const response = await page.request.get((await link.getAttribute("href"))!);
   expect(response.status()).toBe(200);
   expect(await response.text()).toBe(original);
+  const documentUrl = page.url();
+  const steps = page.getByRole("navigation", { name: "Continue project workflow", exact: true });
+  const projectWorkflow = page.getByRole("navigation", { name: "Project workflow", exact: true });
+  await expect(projectWorkflow.getByRole("link", { name: "Sources", exact: true })).toHaveAttribute("aria-current", "page");
+  await steps.getByRole("link", { name: "Back to all sources", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Document library", exact: true })).toBeVisible();
+  await page.goto(documentUrl);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const next = page.getByRole("navigation", { name: "Continue project workflow", exact: true }).getByRole("link", { name: /^Next: requirements/ });
+  await next.focus();
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Create draft", exact: true })).toBeVisible();
+  await steps.getByRole("link", { name: "Back to sources", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Document library", exact: true })).toBeVisible();
 });
 
-test("grounded draft, review, baseline, and revision preserve published scope", async ({ page }) => {
-  await openWorkspace(page, "admin");
+test("source reader refreshes when parsing completes between its requests", async ({ page }) => {
+  await openWorkspace(page);
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "ShopFlow Checkout" }) }).click();
-  await page.getByRole("link", { name: "Review requirements and baselines" }).click();
+  await navigateProjectSection(page, "Sources");
+  let documentReads = 0;
+  let spanReads = 0;
+  await page.route("**/api/v1/projects/*/documents/*", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (++documentReads === 1) body.versions[0].status = "processing";
+    await route.fulfill({ response, json: body });
+  });
+  await page.route("**/api/v1/projects/*/versions/*/spans?*", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    if (++spanReads === 1) { body.items = []; body.total = 0; }
+    await route.fulfill({ response, json: body });
+  });
+  // The job endpoint already reports completion, while the earlier reads are stale.
+  await page.getByRole("link", { name: "Synthetic currency scope", exact: true }).click();
+  await expect(page.getByText("Checkout accepts USD payments only.", { exact: true })).toBeVisible({ timeout: 10_000 });
+  expect(documentReads).toBeGreaterThan(1);
+  expect(spanReads).toBeGreaterThan(1);
+});
+
+test("scope, impact, and commercial assessments persist through provider explanations and reload", async ({ page }) => {
+  await openWorkspace(page, "admin");
+  const session = await (await page.request.get("/api/v1/auth/me")).json();
+  const headers = {"x-csrf-token": session.csrf_token, origin: new URL(page.url()).origin};
+  const created = await page.request.post("/api/v1/projects", {
+    headers: {...headers, "Idempotency-Key": crypto.randomUUID()}, data: {name: "Currency scope acceptance"},
+  });
+  expect(created.status()).toBe(201);
+  const project = await created.json();
+  const source = await page.request.post(`/api/v1/projects/${project.id}/documents/manual`, {
+    headers: {...headers, "Idempotency-Key": crypto.randomUUID()},
+    data: {title: "Synthetic currency scope", text: "Checkout accepts USD payments only."},
+  });
+  expect(source.status()).toBe(201);
+  const version = await source.json();
+  await expect.poll(async () => (await (await page.request.get(`/api/v1/projects/${project.id}/versions/${version.version_id}/spans`)).json()).items.length).toBe(1);
+  await page.goto(`/projects/${project.id}`);
+  await enableExternalAi(page);
+  await navigateProjectSection(page, "Agreed scope");
   await page.getByRole("button", { name: "Create draft", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Currency restriction");
   await page.getByLabel("Requirement", { exact: true }).fill("Checkout accepts USD payments only.");
@@ -74,16 +150,39 @@ test("grounded draft, review, baseline, and revision preserve published scope", 
     return route.fulfill({ response });
   });
   await page.getByRole("button", { name: "Publish baseline", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.locator(".alert").first()).toBeVisible();
   await page.getByRole("button", { name: "Publish baseline", exact: true }).click();
   expect(keys[0]).toBe(keys[1]);
   await expect(page.getByText("B1 · 1 requirements", { exact: true })).toBeVisible();
+  const laterSource = await page.request.post(
+    `/api/v1/projects/${project.id}/documents/manual?document_id=${version.document_id}`,
+    {
+      headers: { ...headers, "Idempotency-Key": crypto.randomUUID() },
+      data: { title: "Synthetic currency scope", text: "Checkout accepts CAD payments only." },
+    },
+  );
+  expect(laterSource.status()).toBe(201);
+  const laterVersion = await laterSource.json();
+  expect(laterVersion.version_id).not.toBe(version.version_id);
+  await expect.poll(async () => (
+    await (await page.request.get(`/api/v1/projects/${project.id}/versions/${laterVersion.version_id}/spans`)).json()
+  ).items.length).toBe(1);
+  const citation = page.getByRole("link", { name: "Open cited source evidence", exact: true }).first();
+  await expect(citation).toHaveAttribute("href", new RegExp(`/documents/${version.document_id}\\?version_id=${version.version_id}&span_id=`));
+  const citationHref = await citation.getAttribute("href");
+  const citationSpanId = new URL(citationHref!, "http://localhost").searchParams.get("span_id");
+  expect(citationSpanId).toBeTruthy();
+  await citation.click();
+  await expect(page).toHaveURL(new RegExp(`/documents/${version.document_id}\\?.*#span-${citationSpanId}$`));
+  await expect(page.getByLabel("Version")).toHaveValue(version.version_id);
+  await expect(page.locator(`#span-${citationSpanId}`).getByText("Checkout accepts USD payments only.", { exact: true })).toBeVisible();
+  await page.goto(`/projects/${project.id}/requirements`);
   await page.getByRole("button", { name: "Create revision", exact: true }).click();
   await page.getByLabel("Title", { exact: true }).fill("Updated currency wording");
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText("v2 · Updated currency wording · draft", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Back to project" }).click();
-  await page.getByRole("link", { name: "Delivery evidence and traceability" }).click();
+  await page.getByRole("link", { name: "Project overview", exact: true }).click();
+  await navigateProjectSection(page, "Delivery");
   await page.getByLabel("External identifier").fill("TEST-USD");
   await page.getByRole("combobox", { name: "Kind", exact: true }).selectOption("test");
   await page.getByLabel("Title", { exact: true }).fill("USD checkout passes");
@@ -113,21 +212,44 @@ test("grounded draft, review, baseline, and revision preserve published scope", 
     .locator("..").getByLabel("Select for bulk review", { exact: true }).check();
   await page.getByRole("button", { name: "Accept selected links", exact: true }).click();
   await expect(page.getByText("Imported checkout · accepted · inspected revision 1", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Generate frozen report", exact: true }).click();
-  const downloadLink = page.getByRole("link", { name: "Download CSV", exact: true });
+  await page.getByRole("button", { name: "Generate executive report", exact: true }).click();
+  const downloadLink = page.getByRole("link", { name: "Download CSV", exact: true }).first();
   await expect(downloadLink).toBeVisible();
   const downloadResponse = await page.request.get((await downloadLink.getAttribute("href"))!);
   expect(downloadResponse.status()).toBe(200);
   expect(await downloadResponse.text()).toContain("Checkout accepts USD payments only.");
-  await page.getByRole("link", { name: "Back to project" }).click();
-  await page.getByRole("link", { name: "Change findings" }).click();
+  await page.getByRole("link", { name: "Project overview", exact: true }).click();
+  await navigateProjectSection(page, "Change reviews");
+  await page.getByText("Advanced: synthetic demonstration", { exact: true }).click();
   await page.getByRole("combobox", { name: "Baseline", exact: true }).selectOption({ label: "B1" });
   await page.getByRole("button", { name: "Replay synthetic fixture", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "CONFLICT", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Conflicts with agreed scope", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Confirm proposal", exact: true }).click();
   await expect(page.getByText("Review: confirmed", { exact: true })).toBeVisible();
-  await page.getByRole("link", { name: "Back to project" }).click();
-  await page.getByRole("link", { name: "Review requirements and baselines" }).click();
+  await page.getByText("Delivery impact & manager assessment", {exact:true}).click();
+  await expect(page.getByText("AI impact interpretation status: not_requested")).toBeVisible();
+  await page.getByRole("button", { name: "Generate AI impact interpretation", exact: true }).click();
+  await expect(page.getByText("Synthetic AI interpretation of recorded task dependencies.")).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.getByText("Commercial exposure", {exact:true}).click();
+  await page.getByLabel("Estimated additional hours", {exact:true}).fill("10");
+  await page.getByLabel("Approved change fee", {exact:true}).fill("700");
+  await page.getByLabel("Calculation assumptions", {exact:true}).fill("Synthetic estimate for browser verification");
+  await page.getByRole("button", {name:"Save commercial assessment", exact:true}).click();
+  await expect(page.getByLabel("Estimated additional hours", {exact:true})).toHaveValue(/^10(?:\.00)?$/);
+  await page.getByRole("button", {name:"Generate AI explanation", exact:true}).click();
+  await expect(page.getByText("Synthetic AI explanation of the recorded deterministic values.", {exact:false})).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.reload();
+  await page.getByText("Delivery impact & manager assessment", {exact:true}).click();
+  await expect(page.getByText("Synthetic AI interpretation of recorded task dependencies.")).toBeVisible();
+  await page.getByText("Commercial exposure", {exact:true}).click();
+  await expect(page.getByLabel("Estimated additional hours", {exact:true})).toHaveValue(/^10(?:\.00)?$/);
+  await expect(page.getByText("Synthetic AI explanation of the recorded deterministic values.", {exact:false})).toBeVisible();
+  await page.getByRole("link", { name: "Project overview", exact: true }).click();
+  await navigateProjectSection(page, "Agreed scope");
   await expect(page.getByText("v1 · Currency restriction · approved", { exact: true })).toBeVisible();
   await expect(page.getByText("B1 · 1 requirements", { exact: true })).toHaveCount(1);
   await page.reload();
@@ -147,13 +269,14 @@ test("grounded draft, review, baseline, and revision preserve published scope", 
   for (let index = 0; index < 3; index += 1) await lineageSummaries.nth(index).click();
   await expect(page.getByText("split: REQ-001 → REQ-002", { exact: true })).toHaveCount(2);
   await expect(page.getByText("split: REQ-001 → REQ-003", { exact: true })).toHaveCount(2);
-  await page.getByRole("link", { name: "Back to project" }).click();
-  await page.getByRole("link", { name: "Delivery evidence and traceability" }).click();
+  await page.getByRole("link", { name: "Project overview", exact: true }).click();
+  await navigateProjectSection(page, "Delivery");
   await page.getByLabel("Published baseline").selectOption({ label: "B1" });
-  await page.getByRole("group", { name: "Filter report findings" }).getByRole("checkbox", { name: "CONFLICT" }).check();
+  await page.getByText("Customize report findings (optional)", { exact: true }).click();
+  await page.getByRole("group", { name: "Filter report findings" }).getByRole("checkbox", { name: "Conflicts with agreed scope" }).check();
   await page.getByRole("checkbox", { name: "confirmed", exact: true }).check();
-  await page.getByRole("button", { name: "Generate frozen report", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Download Markdown", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Generate executive report", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Download Markdown", exact: true }).first()).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -161,7 +284,7 @@ test("grounded draft, review, baseline, and revision preserve published scope", 
 test("reviewer can inspect requirements but cannot create or publish", async ({ page }) => {
   await openWorkspace(page, "reviewer");
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "ShopFlow Checkout" }) }).click();
-  await page.getByRole("link", { name: "Review requirements and baselines" }).click();
+  await navigateProjectSection(page, "Agreed scope");
   await expect(page.getByRole("heading", { name: "Published baselines" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create draft", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Publish baseline", exact: true })).toHaveCount(0);
@@ -171,11 +294,16 @@ test("background extraction creates cited drafts for human review", async ({ pag
   await openWorkspace(page, "admin");
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "ShopFlow Checkout" }) }).click();
   await enableExternalAi(page);
-  await page.getByRole("link", { name: "Review requirements and baselines" }).click();
+  await navigateProjectSection(page, "Agreed scope");
   await page.getByLabel("Source for extraction").selectOption({ label: "Synthetic currency scope · v1" });
   await page.getByRole("button", { name: "Extract drafts", exact: true }).click();
   await expect(page.getByText("1 drafts saved for review.", { exact: true })).toBeVisible();
   await expect(page.getByText("v1 · Extracted currency proposal · draft", { exact: true })).toBeVisible();
+  await expect(page.getByText("Type: Functional", { exact: true }).last()).toBeVisible();
+  await expect(page.getByText("Acceptance criteria: Checkout accepts USD only.", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("v1 · Extracted currency proposal · draft", { exact: true })).toBeVisible();
+  await expect(page.getByText("Acceptance criteria: Checkout accepts USD only.", { exact: true })).toBeVisible();
 });
 
 test("failed extraction retry preserves its idempotency key after a lost response", async ({ page }) => {
@@ -184,7 +312,7 @@ test("failed extraction retry preserves its idempotency key after a lost respons
   const projectUrl = await projectLink.getAttribute("href");
   await projectLink.click();
   await enableExternalAi(page);
-  await page.getByRole("link", { name: "Documents and sources", exact: true }).click();
+  await navigateProjectSection(page, "Sources");
   await page.getByLabel("Document title", { exact: true }).fill("Unsupported extraction fixture");
   await page.getByLabel("Source file").setInputFiles({
     name: "unsupported.txt",
@@ -195,7 +323,7 @@ test("failed extraction retry preserves its idempotency key after a lost respons
   await page.getByRole("link", { name: "Unsupported extraction fixture", exact: true }).click();
   await expect(page.getByText("This source is outside the deterministic extraction fixture.", { exact: true })).toBeVisible();
   await page.goto(projectUrl!);
-  await page.getByRole("link", { name: "Review requirements and baselines" }).click();
+  await navigateProjectSection(page, "Agreed scope");
 
   const retryKeys: string[] = [];
   const observedAttempts: number[] = [];
@@ -231,22 +359,56 @@ test("queued change analysis saves grounded findings for review", async ({ page 
   await openWorkspace(page, "admin");
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "ShopFlow Checkout" }) }).click();
   await enableExternalAi(page);
-  await page.getByRole("link", { name: "Change findings", exact: true }).click();
+  await navigateProjectSection(page, "Change reviews");
   await page.getByRole("combobox", { name: "Analysis baseline", exact: true }).selectOption({ label: "B1" });
   await page.getByLabel("Change request", { exact: true }).fill("Add EUR and GBP checkout.");
+  const queuedResponse = page.waitForResponse(response => response.request().method() === "POST" && response.url().endsWith("/analysis-jobs"));
   await page.getByRole("button", { name: "Queue change analysis", exact: true }).click();
-  await expect(page.getByText("Analyzed 1 atomic request(s).", { exact: true })).toBeVisible();
-  await expect(page.getByText("Synthetic grounded proposal for browser testing.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Retrieved baseline candidates" })).toBeVisible();
-  await expect(page.getByText(/fused rank 1; lexical rank 1; semantic rank 1/)).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Change request evidence/ })).toBeVisible();
+  const queued = await queuedResponse;
+  expect(queued.status()).toBe(202);
+  const operation = await queued.json();
+  const completedAnalysis = page.getByTestId(`analysis-operation-${operation.id}`);
+  await expect(completedAnalysis.getByText("Analyzed 1 atomic request(s).", { exact: true })).toBeVisible();
+  await expect(completedAnalysis.getByText("Synthetic grounded proposal for browser testing.", { exact: true })).toBeVisible();
+  await completedAnalysis.getByText("Advanced: retrieved scope passages", { exact: true }).click();
+  await expect(completedAnalysis.getByRole("heading", { name: "Retrieved baseline candidates" })).toBeVisible();
+  await expect(completedAnalysis.getByText(/fused rank 1; lexical rank 1; semantic rank 1/)).toBeVisible();
+  await expect(completedAnalysis.getByRole("heading", { name: "BM25-only results", exact: true })).toBeVisible();
+  await expect(completedAnalysis.getByRole("heading", { name: "Vector similarity results", exact: true })).toBeVisible();
+  await expect(completedAnalysis.getByRole("heading", { name: "Hybrid reciprocal-rank fusion results", exact: true })).toBeVisible();
+  await completedAnalysis.getByText("AI run inspector · model, prompts, configuration, and measured time", { exact: true }).click();
+  await completedAnalysis.getByText("Provider attempts, usage and failures", { exact: true }).first().click();
+  await expect(completedAnalysis.getByText("Simulated AI inference using synthetic fixtures only. This is not a live model response.", { exact: true })).toBeVisible();
+  await expect(completedAnalysis.getByText("Run configuration SHA-256:", { exact: false })).toBeVisible();
+  await page.getByText("Advanced: AI Evaluation Lab", {exact:true}).click();
+  await expect(page.getByText("End-to-end AI engineering walkthrough", { exact: true })).toBeHidden();
+  await page.getByText("Advanced: end-to-end AI engineering walkthrough", { exact: true }).click();
+  await expect(page.getByText("End-to-end AI engineering walkthrough", { exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", {name:"AI Evaluation Lab", exact:true})).toBeVisible();
+  await page.getByRole("combobox", {name:"Evaluation dataset", exact:true}).selectOption("clinic-v1");
+  await expect(page.getByLabel(/I authorize sending the selected versioned synthetic evaluation fixture/)).toBeVisible();
+  await page.getByRole("combobox", {name:"Classification evidence method", exact:true}).selectOption("lexical");
+  await expect(page.getByRole("combobox", {name:"Configured completion model", exact:true})).not.toBeEmpty();
+  await expect(completedAnalysis.getByText(/Semantic retrieval backend: python_exact_sqlite/)).toBeVisible();
+  const savedComparison = page.locator("section.panel").filter({
+    has: page.getByRole("heading", { name: /^AI-assisted comparison/ }),
+  }).first();
+  await expect(savedComparison.getByRole("heading", { name: /Change request evidence/ })).toBeVisible();
+  await page.reload();
+  await expect(completedAnalysis.getByRole("heading", {
+    name: "Proposed classification: CONFLICT",
+    exact: true,
+  })).toBeVisible();
+  await expect(completedAnalysis.getByText("Synthetic grounded proposal for browser testing.", {
+    exact: true,
+  })).toBeVisible();
 });
 
 test("non-actionable change note completes successfully without findings", async ({ page }) => {
   await openWorkspace(page, "admin");
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "ShopFlow Checkout" }) }).click();
   await enableExternalAi(page);
-  await page.getByRole("link", { name: "Change findings", exact: true }).click();
+  await navigateProjectSection(page, "Change reviews");
   await page.getByRole("combobox", { name: "Analysis baseline", exact: true }).selectOption({ label: "B1" });
   await page.getByLabel("Change request", { exact: true }).fill("Let's schedule a call next Tuesday.");
   await page.getByRole("button", { name: "Queue change analysis", exact: true }).click();
@@ -258,14 +420,18 @@ test("multi-action analysis displays successful and failed request segments", as
   await openWorkspace(page, "admin");
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "ShopFlow Checkout" }) }).click();
   await enableExternalAi(page);
-  await page.getByRole("link", { name: "Change findings", exact: true }).click();
+  await navigateProjectSection(page, "Change reviews");
   await page.getByRole("combobox", { name: "Analysis baseline", exact: true }).selectOption({ label: "B1" });
   await page.getByLabel("Change request", { exact: true }).fill("Add EUR and GBP checkout. Also allow guest checkout.");
   await page.getByRole("button", { name: "Queue change analysis", exact: true }).click();
   await expect(page.getByText("Analyzed 1 of 2 atomic requests.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Request 1 · completed", exact: true })).toHaveCount(2);
-  await expect(page.getByRole("heading", { name: "Request 2 · failed", exact: true })).toHaveCount(1);
-  await expect(page.getByText("Provider output unavailable or invalid", { exact: true })).toBeVisible();
+  const latestOperation = page.getByText("Analyzed 1 of 2 atomic requests.", {
+    exact: true,
+  }).first().locator("xpath=..");
+  await expect(latestOperation).toContainText("Analyzed 1 of 2 atomic requests.");
+  await expect(latestOperation.getByRole("heading", {name:"Request 1 · completed", exact:true})).toHaveCount(1);
+  await expect(latestOperation.getByRole("heading", {name:"Request 2 · failed", exact:true})).toHaveCount(1);
+  await expect(latestOperation.getByText("Provider output unavailable or invalid", {exact:true})).toBeVisible();
 });
 
 test("failed analysis retry preserves its idempotency key after a lost response", async ({ page }) => {
@@ -275,7 +441,7 @@ test("failed analysis retry preserves its idempotency key after a lost response"
   const baselinesLoaded = page.waitForResponse(response =>
     response.request().method() === "GET" && response.url().includes("/baselines?page=1"),
   );
-  await page.getByRole("link", { name: "Review requirements and baselines" }).click();
+  await navigateProjectSection(page, "Agreed scope");
   await baselinesLoaded;
   const publishedBaselines = page.getByText(/B\d+ · 1 requirements/);
   const previousBaselineCount = await publishedBaselines.count();
@@ -299,36 +465,79 @@ test("failed analysis retry preserves its idempotency key after a lost response"
   const latestBaseline = await publishedBaselines.first().innerText();
   const baselineNumber = latestBaseline.match(/^B(\d+)/)?.[1];
   expect(baselineNumber).toBeTruthy();
-  await page.getByRole("link", { name: "Back to project" }).click();
-  await page.getByRole("link", { name: "Change findings", exact: true }).click();
+  await page.getByRole("link", { name: "Project overview", exact: true }).click();
+  await navigateProjectSection(page, "Change reviews");
 
-  const retryKeys: string[] = [];
-  const observedAttempts: number[] = [];
-  await page.route("**/operations?kind=analysis&page=1", async route => {
-    const response = await route.fetch();
-    if (response.ok()) {
-      const rows = await response.json() as { status: string; attempts: number }[];
-      observedAttempts.push(...rows.filter(row => row.status === "failed").map(row => row.attempts));
-    }
-    await route.fulfill({ response });
-  });
+  const retryRequests: { key: string | undefined; url: string }[] = [];
   await page.route("**/operations/*/retry", async route => {
-    retryKeys.push(route.request().headers()["idempotency-key"]);
-    if (retryKeys.length === 1) return route.abort("failed");
+    retryRequests.push({
+      key: route.request().headers()["idempotency-key"],
+      url: route.request().url(),
+    });
+    if (retryRequests.length === 1) return route.abort("failed");
     await route.continue();
   });
 
   await page.getByRole("combobox", { name: "Analysis baseline", exact: true }).selectOption({ label: `B${baselineNumber}` });
   await page.getByLabel("Change request", { exact: true }).fill("Unsupported synthetic request.");
+  const queuedResponse = page.waitForResponse(response =>
+    response.request().method() === "POST" && response.url().endsWith("/analysis-jobs"),
+  );
   await page.getByRole("button", { name: "Queue change analysis", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Retry failed analysis", exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Retry failed analysis", exact: true }).click();
+  const queuedOperation = await (await queuedResponse).json() as { id: string };
+  const projectPath = new URL(page.url()).pathname.replace(/\/analysis$/, "");
+  const operationUrl = `/api/v1${projectPath}/operations/${queuedOperation.id}`;
+  const operationCard = page.getByTestId(`analysis-operation-${queuedOperation.id}`);
+  const retryButton = operationCard.getByRole("button", {
+    name: "Retry failed analysis",
+    exact: true,
+  });
+  await expect(retryButton).toBeVisible();
+  await retryButton.click();
   await expect(page.getByText("Failed to fetch", { exact: false }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Retry failed analysis", exact: true })).toBeVisible();
+  await expect(retryButton).toBeVisible();
 
-  await page.getByRole("button", { name: "Retry failed analysis", exact: true }).click();
-  await expect.poll(() => retryKeys.length).toBe(2);
-  await expect.poll(() => observedAttempts.includes(2)).toBe(true);
-  expect(retryKeys[0]).toBeTruthy();
-  expect(retryKeys[1]).toBe(retryKeys[0]);
+  await retryButton.click();
+  await expect.poll(() => retryRequests.length).toBe(2);
+  await expect.poll(async () => {
+    const response = await page.request.get(operationUrl);
+    if (!response.ok()) return null;
+    return (await response.json() as { attempts: number }).attempts;
+  }, {timeout:10_000}).toBe(2);
+  expect(retryRequests[0].key).toBeTruthy();
+  expect(retryRequests[1].key).toBe(retryRequests[0].key);
+  expect(retryRequests[1].url).toContain(`/operations/${queuedOperation.id}/retry`);
+});
+
+
+test("project progress guides a new manager and exposes every workflow destination", async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByRole("button", { name: "New project", exact: true }).click();
+  await page.getByLabel("Project name", { exact: true }).fill("Manager onboarding");
+  await page.getByRole("button", { name: "Create project", exact: true }).click();
+  await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "Manager onboarding", exact: true }) }).click();
+  await expect(page.getByRole("heading", { name: "Assign project evidence sources", exact: true })).toBeVisible();
+  const health = page.locator(".project-health-grid");
+  await expect(health).toContainText("Not confirmed yet");
+  await expect(health).toContainText("Waiting for agreed scope");
+  await expect(health).toContainText("No open risks");
+  await page.getByText("More project tools", { exact: true }).click();
+  const workflow = page.getByRole("navigation", { name: "Project workflow", exact: true });
+  await workflow.getByRole("link", { name: "Publish the agreed scope", exact: true }).click();
+  await expect(page).toHaveURL(/#baselines$/);
+  await expect(page.locator("#baselines")).toContainText("A baseline is a saved agreement");
+  await workflow.getByRole("link", { name: "Review change proposals", exact: true }).click();
+  await expect(page).toHaveURL(/#findings$/);
+  await expect(page.locator("#findings")).toContainText("None of these actions approves extra scope");
+  await workflow.getByRole("link", { name: "Reports", exact: false }).click();
+  await expect(page).toHaveURL(/#reports$/);
+  await expect(page.locator("#reports")).toContainText("choose a published baseline");
+  await page.getByRole("link", { name: "choose a published baseline in Traceability", exact: true }).click();
+  await expect(page).toHaveURL(/#traceability$/);
+  await expect(page.getByRole("combobox", { name: "Published baseline", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await workflow.getByRole("link", { name: "Reports", exact: false }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/#reports$/);
 });

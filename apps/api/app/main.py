@@ -13,21 +13,55 @@ from starlette.responses import Response
 
 from app.analysis_routes import router as analysis_router
 from app.config import get_settings
+from app.delivery_intelligence_routes import router as delivery_intelligence_router
+from app.evaluation_annotation_routes import router as evaluation_annotation_router
+from app.evaluation_dataset_routes import router as evaluation_dataset_router
+from app.evaluation_routes import router as evaluation_router
+from app.evaluation_snapshot_routes import router as evaluation_snapshot_router
 from app.evidence_routes import router as evidence_router
+from app.github_routes import router as github_router
+from app.inspector_routes import router as inspector_router
+from app.integration_routes import router as integration_router
+from app.management_assistant_routes import router as management_assistant_router
+from app.management_workspace_routes import router as management_workspace_router
 from app.operation_routes import router as operation_router
+from app.planning_routes import router as planning_router
+from app.prompt_routes import router as prompt_router
+from app.recovery_routes import router as recovery_router
+from app.requirement_quality_routes import router as requirement_quality_router
 from app.requirement_routes import router as requirement_router
+from app.risk_routes import router as risk_router
 from app.routes import router
+from app.scenario_routes import router as scenario_router
 from app.security import DB
 from app.source_routes import router as source_router
+from app.workspace_routes import router as workspace_router
 
 logger = logging.getLogger("deliverygap")
 app = FastAPI(title="DeliveryGap AI", version="0.1.0")
 app.include_router(router)
 app.include_router(source_router)
 app.include_router(requirement_router)
+app.include_router(requirement_quality_router)
 app.include_router(analysis_router)
 app.include_router(evidence_router)
+app.include_router(delivery_intelligence_router)
+app.include_router(evaluation_router)
+app.include_router(evaluation_dataset_router)
+app.include_router(evaluation_snapshot_router)
+app.include_router(evaluation_annotation_router)
+app.include_router(risk_router)
+app.include_router(scenario_router)
+app.include_router(recovery_router)
+app.include_router(inspector_router)
+app.include_router(github_router)
+app.include_router(integration_router)
 app.include_router(operation_router)
+app.include_router(management_assistant_router)
+app.include_router(management_workspace_router)
+app.include_router(workspace_router)
+app.include_router(planning_router)
+app.include_router(prompt_router)
 
 
 def error(request: Request, status: int, code: str, message: str) -> JSONResponse:

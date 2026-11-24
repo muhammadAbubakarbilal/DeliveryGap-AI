@@ -1,0 +1,118 @@
+{
+  "timestamp": "2026-10-27T01:44:17.018862+00:00",
+  "mode": "live_provider_isolated_api_worker_harness",
+  "infrastructure": "SQLite test database, real filesystem originals, in-process worker",
+  "provider": "gemini",
+  "completion_model": "gemini-2.5-flash",
+  "embedding_model": "gemini-embedding-001",
+  "human_review": "pending; approval and publication not automated",
+  "steps": {
+    "upload_parse": {
+      "span_count": 2,
+      "elapsed_ms": 90.29840000039258
+    },
+    "extraction": {
+      "status": "succeeded",
+      "error": null,
+      "elapsed_ms": 4365.394000000379,
+      "result": {
+        "requirement_ids": [
+          "d7ab98b4-d0f3-40d7-a139-1ca69a2835e1",
+          "d94cb86b-1d23-4670-9a58-997a2b595b2a"
+        ],
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 220,
+              "candidatesTokenCount": 197,
+              "totalTokenCount": 987,
+              "thoughtsTokenCount": 570
+            },
+            "measured_cost": null,
+            "elapsed_ms": 4041.992
+          }
+        ],
+        "drafts_created": 2,
+        "batches_completed": 1,
+        "batches_total": 1,
+        "processing_time_ms": 4340.51,
+        "model_metadata": {
+          "provider": "gemini",
+          "completion_model": "gemini-2.5-flash"
+        },
+        "prompt_version": "extract-v2",
+        "prompt_sha256": "ab407df0dc8de21a7df255b13b399d7da22616cb2fdb258ac1f2a5e715990026",
+        "experiment_config": {
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "prompt_version": "extract-v2",
+          "prompt_sha256": "ab407df0dc8de21a7df255b13b399d7da22616cb2fdb258ac1f2a5e715990026",
+          "max_output_tokens": 4000,
+          "max_calls_per_attempt": 1,
+          "max_attempts": 3,
+          "max_batches": 32,
+          "window_characters": 1000,
+          "overlap_characters": 200
+        },
+        "config_sha256": "d43980b08488a4e2716ca8180d0b0ba352268ad484d43d062886d50bb7e78e00",
+        "warning": "Model proposals require human review",
+        "project_id": "419e2487-c396-40f5-8fc3-47f39c3cf63d",
+        "operation_id": "b1deae84-12ea-4258-ae58-5cba5ec4bde2",
+        "source_version_id": "4048f093-1d47-4264-aab7-54044dea8cac"
+      }
+    },
+    "embedding_probe": {
+      "status": "completed",
+      "count": 1,
+      "dimensions": 1024,
+      "elapsed_ms": 853.0337000001964
+    }
+  },
+  "proposals": [
+    {
+      "id": "d7ab98b4-d0f3-40d7-a139-1ca69a2835e1",
+      "code": "REQ-001",
+      "current_version": 1,
+      "status": "active",
+      "versions": [
+        {
+          "id": "3fbfe18d-019f-4f9e-8e94-54af2ff69e73",
+          "requirement_id": "d7ab98b4-d0f3-40d7-a139-1ca69a2835e1",
+          "version_number": 1,
+          "title": "Checkout currency support",
+          "content": "The Checkout system must support transactions in United States Dollar (USD) and Euro (EUR) currencies.",
+          "status": "draft",
+          "source_version_id": "4048f093-1d47-4264-aab7-54044dea8cac",
+          "source_span_id": "025dbb24-a374-449a-a7d2-e9d4a8e01d89",
+          "source_quote": "Checkout supports USD and EUR.",
+          "created_at": "2026-10-27T01:44:21.697933"
+        }
+      ],
+      "lineage": []
+    },
+    {
+      "id": "d94cb86b-1d23-4670-9a58-997a2b595b2a",
+      "code": "REQ-002",
+      "current_version": 1,
+      "status": "active",
+      "versions": [
+        {
+          "id": "67c642ff-9a62-4a92-a882-1675849f5895",
+          "requirement_id": "d94cb86b-1d23-4670-9a58-997a2b595b2a",
+          "version_number": 1,
+          "title": "Refund approval process",
+          "content": "All refunds processed by the system must obtain manager approval before completion.",
+          "status": "draft",
+          "source_version_id": "4048f093-1d47-4264-aab7-54044dea8cac",
+          "source_span_id": "8261b3ce-5792-46f9-aa49-2b6ca36ffe9b",
+          "source_quote": "Every refund requires manager approval.",
+          "created_at": "2026-10-27T01:44:21.697933"
+        }
+      ],
+      "lineage": []
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "mode": "isolated SQLite synthetic recovery; no external communication",
+  "status": "succeeded",
+  "metadata": {
+    "inference": "deterministic_fallback",
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "prompt_version": "recovery-recommendation-v1",
+    "prompt_sha256": "ae209fb89cc3d88f3fe7caed7e2cc1bed4a268ff8ed590702d519bf9ba500cc1",
+    "provider_observations": [
+      {
+        "attempt": 1,
+        "model": "gemini-2.5-flash",
+        "status": 429,
+        "usage": null,
+        "measured_cost": null,
+        "failure": {
+          "category": "temporarily_unavailable",
+          "retryable": true,
+          "retry_after_seconds": null,
+          "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+        },
+        "elapsed_ms": 510.902,
+        "retry_delay_seconds": 1.1267676819174006
+      },
+      {
+        "attempt": 2,
+        "model": "gemini-2.5-flash",
+        "status": 429,
+        "usage": null,
+        "measured_cost": null,
+        "failure": {
+          "category": "temporarily_unavailable",
+          "retryable": true,
+          "retry_after_seconds": null,
+          "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+        },
+        "elapsed_ms": 300.325,
+        "retry_delay_seconds": 2.348595611219355
+      },
+      {
+        "attempt": 3,
+        "model": "gemini-2.5-flash",
+        "status": 429,
+        "usage": null,
+        "measured_cost": null,
+        "failure": {
+          "category": "temporarily_unavailable",
+          "retryable": true,
+          "retry_after_seconds": null,
+          "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+        },
+        "elapsed_ms": 302.078
+      }
+    ],
+    "recovery_plan_id": "0c9a8194-02bc-4dd4-bff6-24bc16f18525",
+    "warning": "AI recommendations unavailable (temporarily_unavailable); deterministic fallback used."
+  },
+  "generation_status": "fallback",
+  "provenance": "deterministic_fallback",
+  "approval_status": "draft",
+  "execute_before_approval_status": 409,
+  "task_count": 0
+}

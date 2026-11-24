@@ -1,10 +1,10 @@
-"""Initialize private local storage or remove abandoned originals after a grace period."""
+"""Check private object storage or remove abandoned originals after a grace period."""
 
 import sys
 import time
 from datetime import timedelta
 
-from botocore.exceptions import ClientError  # type: ignore[import-untyped]
+from botocore.exceptions import ClientError
 from sqlalchemy import select
 
 from app.db import SessionLocal
@@ -17,18 +17,10 @@ def initialize() -> None:
     store = S3Storage()
     try:
         store.client.head_bucket(Bucket=store.bucket)
-    except ClientError as exc:
-        if str(exc.response["Error"]["Code"]) not in {"404", "NoSuchBucket"}:
-            raise RuntimeError("Private bucket initialization failed") from None
-        store.client.create_bucket(Bucket=store.bucket)
-    # Fail closed if a bucket policy already permits any anonymous access.
-    try:
-        store.client.get_bucket_policy(Bucket=store.bucket)
-    except ClientError as exc:
-        if str(exc.response["Error"]["Code"]) not in {"NoSuchBucketPolicy", "404"}:
-            raise RuntimeError("Cannot verify private bucket policy") from None
-    else:
-        raise RuntimeError("Local private bucket must not have a public bucket policy")
+    except ClientError:
+        raise RuntimeError(
+            "Configured private object storage bucket is unavailable or inaccessible"
+        ) from None
 
 
 def cleanup() -> None:

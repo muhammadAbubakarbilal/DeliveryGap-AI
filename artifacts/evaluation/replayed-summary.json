@@ -1,0 +1,219 @@
+{
+  "report_version": 1,
+  "recomputed_from_saved_artifacts": true,
+  "live_provider_calls_made": 0,
+  "dataset_review_status": "pending_human_review",
+  "synthetic": true,
+  "top_k": 5,
+  "runs": [
+    {
+      "dataset": "clinic-v1",
+      "dataset_sha256": "f7b8b7da949068622af84c240710652c385d357b17dbcb49b2ab3cdb13ff3e33",
+      "config_sha256": "0512030209f127344de85c63a5778b14795e996e9062dead7776bbec31f0deb6",
+      "provider": "gemini",
+      "embedding_model": "gemini-embedding-001",
+      "completion_model": "gemini-2.5-flash",
+      "classification_method_recorded": null,
+      "source_commit": "6e84a556b6f17bb7914509f41827a38c53381364",
+      "case_count": 9,
+      "completed_predictions": 4,
+      "retrieval_by_method": {
+        "lexical": {
+          "cases_scored": 8,
+          "recall_at_1": 0.8125,
+          "recall_at_3": 0.875,
+          "recall_at_5": 0.875,
+          "mrr_at_5": 0.875
+        },
+        "semantic": {
+          "cases_scored": 8,
+          "recall_at_1": 0.9375,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0
+        },
+        "hybrid": {
+          "cases_scored": 8,
+          "recall_at_1": 0.8125,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.9375
+        }
+      }
+    },
+    {
+      "dataset": "fleet-v1",
+      "dataset_sha256": "d98b596a79ee6b60eeb22f922be3340d6cb9b7cdd4e96663027df42b08542f6f",
+      "config_sha256": "0512030209f127344de85c63a5778b14795e996e9062dead7776bbec31f0deb6",
+      "provider": "gemini",
+      "embedding_model": "gemini-embedding-001",
+      "completion_model": "gemini-2.5-flash",
+      "classification_method_recorded": null,
+      "source_commit": "6e84a556b6f17bb7914509f41827a38c53381364",
+      "case_count": 9,
+      "completed_predictions": 6,
+      "retrieval_by_method": {
+        "lexical": {
+          "cases_scored": 8,
+          "recall_at_1": 0.9375,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0
+        },
+        "semantic": {
+          "cases_scored": 8,
+          "recall_at_1": 0.9375,
+          "recall_at_3": 0.9375,
+          "recall_at_5": 0.9375,
+          "mrr_at_5": 1.0
+        },
+        "hybrid": {
+          "cases_scored": 8,
+          "recall_at_1": 0.9375,
+          "recall_at_3": 0.9375,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 1.0
+        }
+      }
+    },
+    {
+      "dataset": "archive-v1",
+      "dataset_sha256": "a399c466e729075a14580686398b0a0cf73ea8a4ea67438a43e89f2a83fdef65",
+      "config_sha256": "7f0935db4bb808060dcbbed0ffdbc99f3c7c59e9ef001fe72abc00c7a5afa409",
+      "provider": "gemini",
+      "embedding_model": "gemini-embedding-001",
+      "completion_model": "gemini-2.5-flash",
+      "classification_method_recorded": null,
+      "source_commit": "6e84a556b6f17bb7914509f41827a38c53381364",
+      "case_count": 9,
+      "completed_predictions": 3,
+      "retrieval_by_method": {
+        "lexical": {
+          "cases_scored": 8,
+          "recall_at_1": 0.8125,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.9375
+        },
+        "semantic": {
+          "cases_scored": 8,
+          "recall_at_1": 0.8125,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.9375
+        },
+        "hybrid": {
+          "cases_scored": 8,
+          "recall_at_1": 0.8125,
+          "recall_at_3": 1.0,
+          "recall_at_5": 1.0,
+          "mrr_at_5": 0.9375
+        }
+      }
+    }
+  ],
+  "pooled_provisional_retrieval": {
+    "lexical": {
+      "cases_scored": 24,
+      "recall_at_1": 0.854167,
+      "recall_at_3": 0.958333,
+      "recall_at_5": 0.958333,
+      "mrr_at_5": 0.9375
+    },
+    "semantic": {
+      "cases_scored": 24,
+      "recall_at_1": 0.895833,
+      "recall_at_3": 0.979167,
+      "recall_at_5": 0.979167,
+      "mrr_at_5": 0.979167
+    },
+    "hybrid": {
+      "cases_scored": 24,
+      "recall_at_1": 0.854167,
+      "recall_at_3": 0.979167,
+      "recall_at_5": 1.0,
+      "mrr_at_5": 0.958333
+    }
+  },
+  "classification": {
+    "method": "not recorded in the artifacts; historical report documents hybrid",
+    "attempted_cases": 27,
+    "completed_cases": 13,
+    "failed_or_unavailable_cases": 14,
+    "accuracy_and_f1": null,
+    "quality_status": "withheld_unreviewed_labels_and_incomplete_predictions"
+  },
+  "exact_citation_validation": {
+    "valid": 13,
+    "with_result": 13,
+    "rate": 1.0,
+    "semantic_support_reviewed": 0
+  },
+  "latency_ms": {
+    "query_embedding": {
+      "samples": 27,
+      "mean_ms": 1033.959,
+      "p50_ms": 850.675,
+      "p95_ms": 1685.685,
+      "max_ms": 1699.146
+    },
+    "retrieval_rank_calculation": {
+      "samples": 27,
+      "mean_ms": 3.8,
+      "p50_ms": 2.748,
+      "p95_ms": 6.604,
+      "max_ms": 9.563
+    },
+    "completion": {
+      "samples": 27,
+      "mean_ms": 5376.566,
+      "p50_ms": 4426.458,
+      "p95_ms": 10191.137,
+      "max_ms": 16209.362
+    },
+    "total_per_case": {
+      "samples": 27,
+      "mean_ms": 6414.57,
+      "p50_ms": 5640.029,
+      "p95_ms": 10936.474,
+      "max_ms": 16940.789
+    },
+    "provider_attempt": {
+      "samples": 89,
+      "mean_ms": 1296.148,
+      "p50_ms": 586.094,
+      "p95_ms": 3937.522,
+      "max_ms": 16062.09
+    },
+    "document_embedding_setup_per_run": {
+      "samples": 3,
+      "mean_ms": 1961.051,
+      "p50_ms": 1897.846,
+      "p95_ms": 2233.359,
+      "max_ms": 2233.359
+    },
+    "evaluation_elapsed_per_run": {
+      "samples": 3,
+      "mean_ms": 59758.456,
+      "p50_ms": 60452.614,
+      "p95_ms": 66341.675,
+      "max_ms": 66341.675
+    }
+  },
+  "provider_attempt_statuses": {
+    "200": 43,
+    "429": 40,
+    "503": 6
+  },
+  "reported_total_tokens": 16832,
+  "attempts_with_reported_total_tokens": 13,
+  "monetary_cost": null,
+  "configuration_hashes_distinct": 2,
+  "limitations": [
+    "Retrieval relevance is scored against synthetic, agent-proposed references.",
+    "Classification and retrieval quality are not human-reviewed benchmark results.",
+    "The saved runs classify with the documented hybrid path; they do not contain a downstream classification ablation across methods.",
+    "Latency is historical wall-clock data from separate provider runs, not a controlled performance benchmark.",
+    "Provider token usage is incomplete and is not billing or monetary cost."
+  ]
+}

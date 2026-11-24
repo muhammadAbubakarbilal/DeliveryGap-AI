@@ -6,13 +6,19 @@ from app.models import Member, Project, User
 from app.schemas import ProjectOut
 
 
-def project_output(db: Session, project: Project, role: str) -> ProjectOut:
-    count = (
-        db.scalar(select(func.count()).select_from(Member).where(Member.project_id == project.id))
-        or 0
-    )
+def project_output(
+    db: Session, project: Project, role: str, member_count: int | None = None
+) -> ProjectOut:
+    if member_count is None:
+        member_count = (
+            db.scalar(
+                select(func.count()).select_from(Member).where(Member.project_id == project.id)
+            )
+            or 0
+        )
     return ProjectOut(
         id=project.id,
+        owner_id=project.owner_id,
         name=project.name,
         description=project.description,
         status=project.status,
@@ -20,7 +26,7 @@ def project_output(db: Session, project: Project, role: str) -> ProjectOut:
         external_ai_consent=project.external_ai_consent,
         created_at=project.created_at,
         role=role,
-        member_count=count,
+        member_count=member_count,
     )
 
 

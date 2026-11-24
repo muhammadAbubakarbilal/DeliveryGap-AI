@@ -1,0 +1,216 @@
+{
+  "timestamp": "2026-10-27T05:04:05.848332+00:00",
+  "mode": "isolated synthetic API/worker harness; fixture baseline, no human reviews",
+  "stages": {
+    "analysis": {
+      "id": "0143e116-3ad9-48d3-ae0f-1bdda8222bed",
+      "kind": "analysis",
+      "status": "failed",
+      "result": {
+        "failure": {
+          "category": "validation_failed",
+          "retryable": false
+        },
+        "provider_observations": [],
+        "processing_time_ms": 28.694,
+        "project_id": "135a99ca-9108-4bfe-a739-395de338a092",
+        "operation_id": "0143e116-3ad9-48d3-ae0f-1bdda8222bed",
+        "input_text": "Add EUR and GBP checkout.",
+        "baseline_id": "75b229ee-7606-49a9-af42-ba0e5af85eb9",
+        "config_sha256": "84331c33498b528e5421011b3f37ec143ce3121dc3e1b4d796a7e4a887825ce0",
+        "baseline_number": 1
+      },
+      "error": "Analysis output unavailable or invalid; no findings saved",
+      "attempts": 1,
+      "created_at": "2026-10-27T05:04:05.894833",
+      "rows": [],
+      "display_status": "Validation failed"
+    },
+    "assistant": {
+      "id": "ed090af9-c916-4052-a331-fda39e828a42",
+      "kind": "assistant",
+      "status": "succeeded",
+      "result": {
+        "question": "What checkout currency was approved?",
+        "baseline_id": "75b229ee-7606-49a9-af42-ba0e5af85eb9",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "project-assistant-v1",
+        "prompt_sha256": "80dd491548d74330fbbe9a3e0da2b540339414036761c23ba69ff61df7c27d4f",
+        "semantic_support_review": "pending",
+        "cost": null,
+        "retrieval": "bm25_project_record_retrieval",
+        "corpus_size": 1,
+        "records": [
+          {
+            "id": "2a017359-88c7-4c69-9699-9b48fa9574f9",
+            "code": "requirement",
+            "title": "Checkout",
+            "content": "Approved requirement: Checkout. Checkout accepts USD payments only.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "href": "/projects/135a99ca-9108-4bfe-a739-395de338a092/requirements",
+            "source_span_id": "215e7982-20ec-44bf-9d3c-ebb4280aa0f4"
+          }
+        ],
+        "records_sha256": "e3adc7dc8ec0627ce8939d09aa2ca26eb350353a8ffe6e1505b700d2383d517a",
+        "inference": "provider_response_validated",
+        "inference_provenance": "deterministic_retrieval_plus_llm",
+        "answer": {
+          "statements": [
+            {
+              "text": "The approved checkout currency is USD.",
+              "record_id": "2a017359-88c7-4c69-9699-9b48fa9574f9",
+              "quote": "Checkout accepts USD payments only."
+            }
+          ],
+          "insufficient_evidence": false
+        },
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 327,
+              "candidatesTokenCount": 96,
+              "totalTokenCount": 521,
+              "thoughtsTokenCount": 98
+            },
+            "measured_cost": null,
+            "elapsed_ms": 1724.744
+          }
+        ],
+        "processing_time_ms": 2769.514,
+        "project_id": "135a99ca-9108-4bfe-a739-395de338a092",
+        "operation_id": "ed090af9-c916-4052-a331-fda39e828a42"
+      },
+      "error": null,
+      "attempts": 1,
+      "created_at": "2026-10-27T05:04:06.176201",
+      "rows": [],
+      "display_status": "Completed"
+    },
+    "delivery": {
+      "id": "38b815e3-d05c-4b0a-b089-06c40ad4bebc",
+      "baseline_id": "75b229ee-7606-49a9-af42-ba0e5af85eb9",
+      "provider": "ai-assisted",
+      "status": "succeeded",
+      "metadata": {
+        "candidate_count": 0,
+        "warning": "AI draft is advisory; deterministic failed-test contradictions remain authoritative.",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "delivery-explanation-v2",
+        "prompt_sha256": "37c78362655e0649427d9ecd748ed71187a1b6ec8277704d1279d8eda4e07bc8",
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 244,
+              "candidatesTokenCount": 165,
+              "totalTokenCount": 1173,
+              "thoughtsTokenCount": 764
+            },
+            "measured_cost": null,
+            "elapsed_ms": 4463.161
+          }
+        ],
+        "processing_time_ms": 5222.03
+      },
+      "error": null,
+      "created_at": "2026-10-27T05:04:14.244560Z",
+      "findings": [
+        {
+          "id": "83252ec5-0a43-43e1-beac-f9bf837eb1a7",
+          "run_id": "38b815e3-d05c-4b0a-b089-06c40ad4bebc",
+          "baseline_id": "75b229ee-7606-49a9-af42-ba0e5af85eb9",
+          "requirement_version_id": "2a017359-88c7-4c69-9699-9b48fa9574f9",
+          "assessment": "no_linked_evidence",
+          "explanation": "No accepted delivery evidence is linked to this approved requirement. This is an evidence gap, not proof that implementation is missing.",
+          "supporting_evidence_ids": [],
+          "contradictory_evidence_ids": [],
+          "missing_evidence": "No accepted evidence linked",
+          "next_action": "Locate a task, test, pull request, or deployment record to review.",
+          "review_status": "pending",
+          "revision": 1,
+          "reviewed_by": null,
+          "reviewed_at": null
+        }
+      ]
+    },
+    "recovery": {
+      "operation": {
+        "id": "d1bd4f8f-8504-4ad4-a295-439409e8d2c9",
+        "kind": "recovery_recommendation",
+        "status": "succeeded",
+        "result": {
+          "inference": "deterministic_fallback",
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "prompt_version": "recovery-recommendation-v1",
+          "prompt_sha256": "ae209fb89cc3d88f3fe7caed7e2cc1bed4a268ff8ed590702d519bf9ba500cc1",
+          "provider_observations": [
+            {
+              "attempt": 1,
+              "model": "gemini-2.5-flash",
+              "status": 429,
+              "usage": null,
+              "measured_cost": null,
+              "failure": {
+                "category": "quota_exhausted",
+                "retryable": false,
+                "retry_after_seconds": null,
+                "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+              },
+              "elapsed_ms": 613.552
+            }
+          ],
+          "recovery_plan_id": "e0fb48cf-8a83-4d6a-a453-86ba79aa329b",
+          "warning": "AI recommendations unavailable (quota_exhausted); deterministic fallback used."
+        },
+        "error": null,
+        "attempts": 1,
+        "created_at": "2026-10-27T05:04:14.331585",
+        "rows": [],
+        "display_status": "Completed"
+      },
+      "plan": {
+        "id": "e0fb48cf-8a83-4d6a-a453-86ba79aa329b",
+        "risk_id": "4cd60f56-79f9-4d04-9424-496104b6a707",
+        "title": "Recovery plan for Approved requirement has no accepted delivery evidence",
+        "rationale": "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing.",
+        "actions": [
+          {
+            "type": "create_draft_task",
+            "title": "Recovery: Approved requirement has no accepted delivery evidence",
+            "description": "Requirement 2a017359-88c7-4c69-9699-9b48fa9574f9 has no accepted task, test, pull request, deployment, or manual evidence link in this baseline.",
+            "acceptance_criteria": "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing.",
+            "requirement_ids": [],
+            "evidence_refs": []
+          }
+        ],
+        "recommendations": {
+          "corrective_actions": [
+            "Add or review delivery evidence. This is an evidence gap, not proof that implementation is missing."
+          ],
+          "suggested_tasks": [],
+          "clarification_questions": [],
+          "draft_client_update": null,
+          "missing_information": []
+        },
+        "generation_warning": "AI recommendations unavailable (quota_exhausted); deterministic fallback used.",
+        "generation_status": "fallback",
+        "generation_operation_id": "d1bd4f8f-8504-4ad4-a295-439409e8d2c9",
+        "status": "draft",
+        "provenance": "deterministic_fallback",
+        "created_by": "admin",
+        "approved_by": null,
+        "approved_at": null,
+        "executed_at": null,
+        "created_at": "2026-10-27T05:04:14.334874"
+      }
+    }
+  }
+}

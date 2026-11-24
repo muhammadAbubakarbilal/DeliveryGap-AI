@@ -34,4 +34,22 @@ foreach ($service in @($services)) {
     Write-Host "Stopped $($service.name) process tree rooted at PID $($service.id)."
 }
 
+$releaseDeadline = (Get-Date).AddSeconds(10)
+$remainingListeners = @()
+do {
+    $remainingListeners = @(Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+        Where-Object { $_.LocalPort -in @(3000, 8000) })
+    if ($remainingListeners.Count -eq 0) {
+        break
+    }
+    Start-Sleep -Milliseconds 250
+} while ((Get-Date) -lt $releaseDeadline)
+
+if ($remainingListeners.Count -gt 0) {
+    $owners = $remainingListeners |
+        ForEach-Object { "port $($_.LocalPort) (PID $($_.OwningProcess))" } |
+        Sort-Object -Unique
+    throw "Local listeners remain after stopping the recorded service trees: $($owners -join ', '). Inspect those exact process IDs before restarting."
+}
+
 Remove-Item -LiteralPath $Manifest -Force

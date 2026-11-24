@@ -17,11 +17,12 @@ from sqlalchemy.engine import make_url
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "apps" / "api"))
 os.chdir(root)
-os.environ["APP_ORIGIN"] = "http://127.0.0.1:3100"
+os.environ["APP_ENV"] = "test"
+os.environ["APP_ORIGIN"] = os.environ.get("PLAYWRIGHT_APP_ORIGIN", "http://127.0.0.1:3100")
 os.environ["COOKIE_SECURE"] = "false"
 os.environ["DATABASE_URL_UNPOOLED"] = ""
-os.environ["NEON_AUTH_BASE_URL"] = ""
-os.environ["NEON_AUTH_JWKS_URL"] = ""
+os.environ["AI_PROVIDER"] = "demo_fixture"
+os.environ["PORTFOLIO_ADMIN_EMAILS"] = "admin@example.com"
 temporary = tempfile.TemporaryDirectory(prefix="deliverygap-smoke-")
 postgres_url = os.environ.get("TEST_DATABASE_URL")
 schema = "smoke_" + uuid4().hex
@@ -95,8 +96,11 @@ class SmokeStorage:
 
 
 storage = SmokeStorage()
+from fixture_integrations import install as install_integration_fixtures  # noqa: E402
+
+install_integration_fixtures(storage)
 app.dependency_overrides[get_storage] = lambda: storage
-with TestClient(app, headers={"origin": "http://127.0.0.1:3100"}) as client:
+with TestClient(app, headers={"origin": os.environ["APP_ORIGIN"]}) as client:
     session = client.post(
         "/api/v1/auth/login",
         json={
@@ -112,8 +116,50 @@ with TestClient(app, headers={"origin": "http://127.0.0.1:3100"}) as client:
     )
     source.raise_for_status()
     run_parse(SessionLocal, storage, source.json()["job_id"])
+    project_id = project.id
+    version_id = source.json()["version_id"]
+    spans = client.get(f"/api/v1/projects/{project_id}/versions/{version_id}/spans").json()["items"]
+    source_quote = "Checkout accepts USD payments only."
+    source_span = next(span for span in spans if source_quote in span["text"])
+    csrf_headers = {"X-CSRF-Token": session.json()["csrf_token"]}
+    requirement = client.post(
+        f"/api/v1/projects/{project_id}/requirements",
+        json={
+            "code": "REQ-003",
+            "title": "USD-only checkout",
+            "content": source_quote,
+            "source_version_id": version_id,
+            "source_span_id": source_span["id"],
+            "source_quote": source_quote,
+        },
+        headers={**csrf_headers, "Idempotency-Key": str(uuid4())},
+    )
+    requirement.raise_for_status()
+    requirement_id = requirement.json()["id"]
+    client.post(
+        f"/api/v1/projects/{project_id}/requirements/{requirement_id}/approve",
+        json={"expected_version": 1},
+        headers=csrf_headers,
+    ).raise_for_status()
+    requirement_version_id = requirement.json()["versions"][0]["id"]
+    baseline = client.post(
+        f"/api/v1/projects/{project_id}/baselines",
+        json={"requirement_version_ids": [requirement_version_id]},
+        headers={**csrf_headers, "Idempotency-Key": str(uuid4())},
+    )
+    baseline.raise_for_status()
 
 
+from app import (  # noqa: E402
+    assistant_service,
+    delivery_intelligence_service,
+    evaluation_service,
+    evidence_discovery,
+    executive_report,
+    recovery_service,
+    requirement_quality_service,
+    workflow_explanations,
+)
 from app.extraction import run_extraction  # noqa: E402
 from app.grounded_analysis import DECOMPOSITION_PROMPT, run_analysis  # noqa: E402
 from app.operation_jobs import execute_with  # noqa: E402
@@ -123,10 +169,41 @@ from sqlalchemy import select  # noqa: E402
 
 # Test-only executor exercises durable DB commands without pretending to test Redis/RQ.
 stop_jobs = Event()
+fault_file = root / ".cache" / "playwright-provider-fault.json"
+fault_file.unlink(missing_ok=True)
+
+
+def apply_provider_fault(kind):
+    """Fault injection confined to this disposable test adapter, never application providers."""
+    import json
+    import time
+
+    from app.ai_gateway import GatewayUnavailable
+
+    if not fault_file.exists():
+        return
+    fault = json.loads(fault_file.read_text(encoding="utf-8"))
+    if fault.get("kind") != kind:
+        return
+    if fault.get("action") == "fail":
+        fault_file.unlink(missing_ok=True)
+        raise GatewayUnavailable(
+            "Injected synthetic provider outage", category="temporarily_unavailable", retryable=True
+        )
+    if fault.get("action") == "pause":
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline and not stop_jobs.wait(0.05):
+            try:
+                if json.loads(fault_file.read_text(encoding="utf-8")) != fault:
+                    return
+            except FileNotFoundError:
+                return
 
 
 def fixture_extraction(prompt):
     import json
+
+    apply_provider_fault("extraction")
 
     spans = json.loads(prompt.split("SOURCE PASSAGES:\n", 1)[1])
     if len(spans) != 1 or spans[0]["text"] != "Checkout accepts USD payments only.":
@@ -139,6 +216,8 @@ def fixture_extraction(prompt):
                     "content": spans[0]["text"],
                     "span_id": spans[0]["id"],
                     "quote": spans[0]["text"],
+                    "kind": "functional",
+                    "acceptance_criteria": "Checkout accepts USD only.",
                 }
             ]
         }
@@ -146,13 +225,19 @@ def fixture_extraction(prompt):
 
 
 def fixture_analysis(prompt):
+    apply_provider_fault("analysis")
     import json
 
     if prompt.startswith(DECOMPOSITION_PROMPT):
         data = json.loads(prompt[len(DECOMPOSITION_PROMPT) :])
         request = data["request"]
-        if request == "Add EUR and GBP checkout.":
-            return json.dumps({"requests": [{"start": 0, "end": len(request), "text": request}]})
+        if request == "Add EUR and GBP checkout." or request.startswith(
+            "Add EUR and GBP checkout.\n"
+            "Jira recorded work; status is not verification of delivery.\n"
+            "Add EUR and GBP checkout."
+        ):
+            sentence = "Add EUR and GBP checkout."
+            return json.dumps({"requests": [{"start": 0, "end": len(sentence), "text": sentence}]})
         if request == "Add EUR and GBP checkout. Also allow guest checkout.":
             first = "Add EUR and GBP checkout."
             second = "Also allow guest checkout."
@@ -200,6 +285,258 @@ def fixture_embeddings(inputs):
     return [[1.0, *([0.0] * 1023)] for _ in inputs]
 
 
+class FixtureQualityProvider:
+    observations = [{"attempt": 1, "model": "smoke-quality-fixture", "status": 200, "usage": None}]
+    should_continue = None
+
+    def complete(self, prompt, **_kwargs):
+        import json
+
+        apply_provider_fault("quality")
+
+        requirements = json.loads(prompt.split("REQUIREMENT RECORDS:\n", 1)[1])
+        findings = []
+        if requirements:
+            row = requirements[0]
+            source_text = str(row["content"])
+            quote = source_text[: min(len(source_text), 160)]
+            findings.append(
+                {
+                    "category": "missing_acceptance_criteria",
+                    "severity": "medium",
+                    "requirement_ids": [row["requirement_id"]],
+                    "citations": [{"requirement_id": row["requirement_id"], "quote": quote}],
+                    "summary": "The requirement does not specify an observable acceptance check.",
+                    "recommendation": (
+                        "Add a measurable outcome and a concrete pass/fail condition."
+                    ),
+                }
+            )
+        return json.dumps({"findings": findings})
+
+
+requirement_quality_service.get_ai_provider = lambda _provider: FixtureQualityProvider()
+
+
+class FixtureExecutiveReportProvider:
+    observations = [
+        {"attempt": 1, "model": "smoke-executive-report-fixture", "status": 200, "usage": None}
+    ]
+    should_continue = None
+
+    def complete(self, prompt, **_kwargs):
+        import json
+
+        records = json.loads(prompt.split("FROZEN PROJECT RECORDS:\n", 1)[1])
+        requirement = next(row for row in records if row["record_type"] == "approved_requirement")
+        citation = {
+            "record_id": requirement["record_id"],
+            "quote": requirement["text"][:160],
+        }
+        return json.dumps(
+            {
+                "factual_project_status": [
+                    {
+                        "text": "The approved scope includes the cited requirement.",
+                        "citations": [citation],
+                    }
+                ],
+                "ai_recommendations": [
+                    {
+                        "text": "Review delivery evidence as the project progresses.",
+                        "citations": [citation],
+                    }
+                ],
+            }
+        )
+
+
+executive_report.get_ai_provider = lambda _provider: FixtureExecutiveReportProvider()
+
+
+class FixtureWorkflowExplanationProvider:
+    observations = [{"attempt": 1, "model": "smoke-workflow-explanation-fixture", "status": 200}]
+    should_continue = None
+
+    def complete(self, prompt, **_kwargs):
+        import json
+
+        if "change_impact_and_dependencies" in prompt:
+            explanation = "Synthetic AI interpretation of recorded task dependencies."
+        elif "deterministic_project_risk" in prompt:
+            explanation = "Synthetic provider interpretation of the recorded risk signal."
+        else:
+            explanation = "Synthetic AI explanation of the recorded deterministic values."
+        return json.dumps({"explanation": explanation})
+
+
+workflow_explanations.get_ai_provider = lambda _provider: FixtureWorkflowExplanationProvider()
+
+
+class FixtureDeliveryProvider:
+    observations = [{"attempt": 1, "model": "smoke-delivery-fixture", "status": 200}]
+    should_continue = None
+
+    def complete(self, prompt, **_kwargs):
+        import json
+
+        marker = "Explain these bounded evidence coverage records:\n"
+        records = json.loads(prompt.split(marker, 1)[1])
+        findings = []
+        for row in records:
+            findings.append(
+                {
+                    "requirement_version_id": row["requirement_version_id"],
+                    "assessment": row["assessment"],
+                    "explanation": (
+                        "Synthetic provider interpretation of recorded delivery evidence."
+                    ),
+                    "supporting_evidence_ids": row["supporting_evidence_ids"],
+                    "contradictory_evidence_ids": row["contradictory_evidence_ids"],
+                    "missing_evidence": row["missing_evidence"],
+                    "next_action": "Review the cited evidence against the approved requirement.",
+                }
+            )
+        return json.dumps({"findings": findings})
+
+
+delivery_intelligence_service.get_ai_provider = lambda _provider=None: FixtureDeliveryProvider()
+
+
+class FixtureEvidenceDiscoveryProvider:
+    observations = [{"attempt": 1, "model": "smoke-evidence-discovery-fixture", "status": 200}]
+    should_continue = None
+
+    def embed_many(self, inputs, **_kwargs):
+        return [[1.0, *([0.0] * 1023)] for _ in inputs]
+
+    def complete(self, prompt, **_kwargs):
+        import json
+
+        apply_provider_fault("discovery")
+
+        request = json.loads(prompt.split(evidence_discovery.PROMPT, 1)[1])
+        candidates = request["candidates"]
+        if not candidates:
+            return json.dumps({"suggestions": []})
+        candidate = candidates[0]
+        text = str(candidate["text"])
+        quote = "USD checkout rejected" if "USD checkout rejected" in text else text[:120]
+        return json.dumps(
+            {
+                "suggestions": [
+                    {
+                        "artifact_id": candidate["id"],
+                        "explanation": "Synthetic provider found a relevant test record.",
+                        "quote": quote,
+                    }
+                ]
+            }
+        )
+
+
+evidence_discovery.get_ai_provider = lambda _provider: FixtureEvidenceDiscoveryProvider()
+
+
+class FixtureAssistantProvider:
+    observations = [{"attempt": 1, "model": "smoke-assistant-fixture", "status": 200}]
+    should_continue = None
+
+    def embed_many(self, inputs, **_kwargs):
+        return [[1.0, *([0.0] * 1023)] for _ in inputs]
+
+    def complete(self, prompt, **_kwargs):
+        import json
+
+        request = json.loads(prompt.split("QUESTION AND RECORDS:\n", 1)[1])
+        records = request["records"]
+        if not records:
+            return json.dumps({"statements": [], "insufficient_evidence": True})
+        # The browser scope-question contract requires a scope citation. Equal
+        # fixture embeddings can otherwise put a later test artifact first.
+        # Select only actual retrieved records; never manufacture evidence.
+        record = next(
+            (row for row in records if row["code"] in {"source_document", "requirement"}),
+            records[0],
+        )
+        return json.dumps(
+            {
+                "statements": [
+                    {
+                        "text": "Synthetic answer grounded in the saved project record.",
+                        "record_id": record["id"],
+                        "quote": record["content"][:240],
+                    }
+                ],
+                "insufficient_evidence": False,
+            }
+        )
+
+
+assistant_service.get_ai_provider = lambda _provider: FixtureAssistantProvider()
+
+
+class FixtureRecoveryProvider:
+    observations = [{"attempt": 1, "model": "smoke-recovery-fixture", "status": 200}]
+    should_continue = None
+
+    def complete(self, _prompt, **_kwargs):
+        import json
+
+        return json.dumps(
+            {
+                "corrective_actions": ["Review the recorded evidence gap."],
+                "suggested_tasks": [
+                    {
+                        "title": "Review delivery evidence",
+                        "description": "Review evidence for the approved requirement.",
+                        "acceptance_criteria": "A lead records the evidence review outcome.",
+                        "requirement_ids": [],
+                        "evidence_ids": [],
+                    }
+                ],
+                "clarification_questions": ["Which evidence record should be reviewed first?"],
+                "draft_client_update": None,
+                "missing_information": ["Current delivery evidence"],
+            }
+        )
+
+
+recovery_service.get_ai_provider = lambda _provider: FixtureRecoveryProvider()
+
+
+class FixtureEvaluationProvider:
+    observations = [{"attempt": 1, "model": "smoke-evaluation-fixture", "status": 200}]
+    should_continue = None
+
+    def embed_many(self, inputs, *, model, dimensions):
+        return [[1.0, *([0.0] * (dimensions - 1))] for _ in inputs]
+
+    def complete(self, prompt, **_kwargs):
+        import json
+
+        apply_provider_fault("evaluation")
+        payload = json.loads(prompt[prompt.index('{"request":') :])
+        request = str(payload["request"])
+        evidence = payload["evidence"][0]
+        return json.dumps(
+            {
+                "findings": [
+                    {
+                        "classification": "IN_SCOPE",
+                        "summary": "Synthetic evaluation proposal for fixture acceptance.",
+                        "input_quote": request,
+                        "requirement_version_id": evidence["id"],
+                        "evidence_quote": evidence["source_quote"],
+                    }
+                ]
+            }
+        )
+
+
+evaluation_service.get_ai_provider = lambda _provider: FixtureEvaluationProvider()
+
+
 def execute_smoke_jobs():
     while not stop_jobs.wait(0.2):
         with SessionLocal() as db:
@@ -224,9 +561,15 @@ job_thread.start()
 try:
     import uvicorn
 
-    uvicorn.run("app.main:app", host="127.0.0.1", port=8001, access_log=False)
+    uvicorn.run(
+        "app.main:app",
+        host="127.0.0.1",
+        port=int(os.environ.get("SMOKE_API_PORT", "8001")),
+        access_log=False,
+    )
 finally:
     stop_jobs.set()
+    fault_file.unlink(missing_ok=True)
     job_thread.join(timeout=10)
     engine.dispose()
     temporary.cleanup()

@@ -42,6 +42,8 @@ class RequirementVersion(Base):
     version_number: Mapped[int]
     title: Mapped[str] = mapped_column(String(200))
     content: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(String(24), default="functional")
+    acceptance_criteria: Mapped[str] = mapped_column(Text, default="")
     status: Mapped[str] = mapped_column(String(16), default="draft")
     source_version_id: Mapped[str | None] = mapped_column(String(36))
     source_span_id: Mapped[str | None] = mapped_column(String(36))
@@ -62,6 +64,9 @@ class RequirementVersion(Base):
         UniqueConstraint("requirement_id", "version_number"),
         UniqueConstraint("project_id", "id"),
         CheckConstraint("version_number > 0"),
+        CheckConstraint(
+            "kind IN ('functional','non_functional')", name="ck_requirement_versions_kind"
+        ),
         CheckConstraint("status IN ('draft','approved','rejected')"),
     )
 

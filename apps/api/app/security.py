@@ -42,11 +42,17 @@ class Principal:
 
 def authenticate(request: Request, db: DB) -> Principal:
     token = request.cookies.get(COOKIE, "")
-    session = db.scalar(select(LoginSession).where(LoginSession.token_hash == token_hash(token)))
-    if not session or session.revoked_at or aware(session.expires_at) <= datetime.now(UTC):
+    authenticated = db.execute(
+        select(LoginSession, User)
+        .join(User, User.id == LoginSession.user_id)
+        .where(LoginSession.token_hash == token_hash(token))
+    ).one_or_none()
+    if not authenticated:
         raise HTTPException(401, "Authentication required")
-    user = db.get(User, session.user_id)
-    if not user or not user.is_active:
+    session, user = authenticated
+    if session.revoked_at or aware(session.expires_at) <= datetime.now(UTC):
+        raise HTTPException(401, "Authentication required")
+    if not user.is_active:
         raise HTTPException(401, "Authentication required")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         csrf = request.headers.get("x-csrf-token", "")
@@ -61,6 +67,23 @@ Auth = Annotated[Principal, Depends(authenticate)]
 def require_admin(principal: Principal) -> None:
     if not principal.user.is_admin:
         raise HTTPException(403, "Workspace administrator required")
+
+
+def has_portfolio_assistant_access(user: User) -> bool:
+    """Workspace-admin access is not portfolio-assistant authorization."""
+    from app.config import get_settings
+
+    allowlist = {
+        email.strip().casefold()
+        for email in get_settings().portfolio_admin_emails.split(",")
+        if email.strip()
+    }
+    return user.is_active and user.is_admin and user.email.casefold() in allowlist
+
+
+def require_portfolio_assistant_access(principal: Principal) -> None:
+    if not has_portfolio_assistant_access(principal.user):
+        raise HTTPException(403, "Portfolio assistant access is not enabled for this account")
 
 
 def audit(
@@ -87,7 +110,11 @@ def project_access(
 ) -> tuple[Project, str]:
     project = db.get(Project, project_id)
     member = db.get(Member, (project_id, principal.user.id))
-    if not project or (not member and not principal.user.is_admin):
+    if (
+        not project
+        or project.deleted_at is not None
+        or (not member and not principal.user.is_admin)
+    ):
         raise HTTPException(404, "Project not found")
     if not member:
         audit(db, principal.user, "admin.project_access", project_id, project_id)

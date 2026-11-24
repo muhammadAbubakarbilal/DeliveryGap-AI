@@ -1,16 +1,33 @@
 "use client";
-
 import Link from "next/link";
+import { BaselineSummary } from "./baseline-summary";
+import { WorkflowGuide } from "./workflow-guide";
+import { QuotedPassage } from "./quoted-passage";
+
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, message, type Project } from "@/lib/api";
 import type { components } from "@/lib/api-types";
 import { useSession } from "@/components/shell";
 import { RequirementEvidencePicker } from "@/components/requirement-evidence-picker";
 import { RequirementExtraction } from "@/components/requirement-extraction";
+import { ProviderObservations } from "./provider-observations";
 
 type Requirement = components["schemas"]["RequirementOut"];
+type RequirementVersion = components["schemas"]["RequirementVersionOut"];
 type Page = components["schemas"]["RequirementPage"];
 type Baseline = components["schemas"]["BaselineOut"];
+type QualityHistory = components["schemas"]["RequirementQualityHistoryOut"];
+type QualityFinding = components["schemas"]["RequirementQualityFindingOut"];
+type QualityRun = components["schemas"]["RequirementQualityRunOut"];
+
+function sourceCitationHref(projectId: string, version: RequirementVersion): string | undefined {
+  if (!version.source_document_id || !version.source_version_id || !version.source_span_id) return;
+  const query = new URLSearchParams({
+    version_id: version.source_version_id,
+    span_id: version.source_span_id,
+  });
+  return `/projects/${projectId}/documents/${version.source_document_id}?${query}#span-${encodeURIComponent(version.source_span_id)}`;
+}
 
 export function RequirementsWorkspace({ projectId }: { projectId: string }) {
   const session = useSession();
@@ -29,7 +46,14 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
   const [mergeSelected, setMergeSelected] = useState<Record<string, Requirement>>({});
   const [transformAction, setTransformAction] = useState<"split" | "merge" | null>(null);
   const [transformParents, setTransformParents] = useState<Requirement[]>([]);
-  const [childCount, setChildCount] = useState(2);
+  const [childIds, setChildIds] = useState([0, 1]);
+  const childCount = childIds.length;
+  const [qualityHistory, setQualityHistory] = useState<QualityHistory[]>([]);
+  const [qualityRunId, setQualityRunId] = useState("");
+  const [qualityRun, setQualityRun] = useState<QualityRun | null>(null);
+  const [qualityLoading, setQualityLoading] = useState(false);
+  const [qualityRetryAllowed, setQualityRetryAllowed] = useState(false);
+  const [qualitySelected, setQualitySelected] = useState<Record<string, boolean>>({});
   const command = useRef<{ signature: string; key: string } | null>(null);
   const base = `/projects/${projectId}`;
   const canWrite = project?.status === "active" && (session.user.is_admin || project.role === "lead" || project.role === "member");
@@ -44,6 +68,43 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       .catch(e => { if (!controller.signal.aborted) setError(message(e)); });
     return () => controller.abort();
   }, [base, page, baselinePage, refresh]);
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function load() {
+      try {
+        const history = await api<QualityHistory[]>(`${base}/requirement-quality`, { signal: controller.signal });
+        setQualityHistory(history);
+        if (!qualityRunId && history[0]) setQualityRunId(history[0].id);
+        if (history.some(run => run.status === "queued" || run.status === "running")) {
+          timer = setTimeout(load, 2500);
+        }
+      } catch (e) { if (!controller.signal.aborted) setError(message(e)); }
+    }
+    void load();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [base, refresh, qualityRunId]);
+  useEffect(() => {
+    if (!qualityRunId) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    async function load() {
+      setQualityLoading(true);
+      setQualityRetryAllowed(false);
+      try {
+        const run = await api<QualityRun>(`${base}/requirement-quality/${qualityRunId}`, { signal: controller.signal });
+        setQualityRun(run);
+        if (run.status === "failed") {
+          const operation = await api<components["schemas"]["OperationOut"]>(`${base}/operations/${run.operation_id}`, { signal: controller.signal });
+          setQualityRetryAllowed(operation.status === "failed");
+        }
+        if (run.status === "queued" || run.status === "running") timer = setTimeout(load, 2500);
+      } catch (e) { if (!controller.signal.aborted) setError(message(e)); }
+      finally { if (!controller.signal.aborted) setQualityLoading(false); }
+    }
+    void load();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [base, qualityRunId, refresh]);
 
   async function mutate(path: string, body: object, success: string, retryable = false) {
     setBusy(true); setError(""); setNotice("");
@@ -63,6 +124,8 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
     const form = new FormData(event.currentTarget);
     const body = {
       title: String(form.get("title")), content: String(form.get("content")),
+      kind: String(form.get("kind") || "functional"),
+      acceptance_criteria: String(form.get("acceptance_criteria") || ""),
       source_version_id: String(form.get("source_version_id") || "") || null,
       source_span_id: String(form.get("source_span_id") || "") || null,
       source_quote: String(form.get("source_quote") || "") || null,
@@ -81,6 +144,8 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       return {
         title: String(form.get(`${prefix}title`) ?? ""),
         content: String(form.get(`${prefix}content`) ?? ""),
+        kind: String(form.get(`${prefix}kind`) || "functional"),
+        acceptance_criteria: String(form.get(`${prefix}acceptance_criteria`) || ""),
         source_version_id: String(form.get(`${prefix}source_version_id`) || "") || null,
         source_span_id: String(form.get(`${prefix}source_span_id`) || "") || null,
         source_quote: String(form.get(`${prefix}source_quote`) || "") || null,
@@ -108,20 +173,115 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       setRefresh(n => n + 1);
     }
   }
+  async function analyzeQuality() {
+    setBusy(true); setError(""); setNotice("");
+    const selectedIds = Object.keys(qualitySelected).filter(id => qualitySelected[id]);
+    const body = selectedIds.length ? JSON.stringify({ requirement_ids: selectedIds }) : "{}";
+    const signature = `${base}/requirement-quality/analyze${body}`;
+    if (command.current?.signature !== signature) command.current = { signature, key: crypto.randomUUID() };
+    try {
+      const operation = await api<{ id: string; result: Record<string, unknown> | null }>(
+        `${base}/requirement-quality/analyze`,
+        { method: "POST", body, headers: { "Idempotency-Key": command.current.key } },
+        session.csrf_token,
+      );
+      command.current = null;
+      const runId = operation.result?.quality_run_id;
+      if (typeof runId !== "string") throw new Error("Quality analysis was queued without a run reference.");
+      setQualityRunId(runId);
+      setNotice("Requirement quality analysis queued.");
+      setRefresh(n => n + 1);
+    } catch (e) { setError(message(e)); }
+    finally { setBusy(false); }
+  }
+  async function reviewQuality(finding: QualityFinding, decision: "accepted" | "dismissed" | "needs_revision") {
+    setBusy(true); setError("");
+    try {
+      await api(
+        `${base}/requirement-quality/${qualityRunId}/findings/${finding.id}/review`,
+        { method: "POST", body: JSON.stringify({ decision, expected_revision: finding.revision }) },
+        session.csrf_token,
+      );
+      setNotice(`Quality finding ${decision.replace("_", " ")}.`);
+      setRefresh(n => n + 1);
+    } catch (e) { setError(message(e)); }
+    finally { setBusy(false); }
+  }
   const current = editing?.versions.find(v => v.version_number === editing.current_version);
   return <>
-    <Link className="back-link" href={`/projects/${projectId}`}>Back to project</Link>
-    <div className="page-heading"><div><div className="eyebrow">APPROVED SCOPE</div><h1>{project?.name ?? "Requirements"}</h1><p>Review source-backed proposals and select approved revisions for a baseline.</p></div>
+    <div className="page-heading"><div><div className="eyebrow">AGREED SCOPE</div><h1>Requirements and agreement</h1><p>Turn approved project documents into clear requirements, then confirm the version the whole team will deliver against.</p></div>
       {canWrite && <button className="primary" disabled={busy} onClick={() => { setEditing(null); setShowForm(true); }}>Create draft</button>}</div>
+    <WorkflowGuide title="From source text to agreed scope" prerequisite="Before you begin: add a ready source document. Members draft; leads approve and publish." href={`${base}/documents`} action="Open source documents">Create a draft manually or extract drafts with AI. Check each statement and its quoted source, then approve the agreed revisions. Select approved revisions below to publish a baseline.</WorkflowGuide>
+    {project && !canWrite && <p className="workflow-notice">You have view-only access here. A member can draft requirements; a lead approves them and publishes a baseline. Archived projects must be reactivated before changes.</p>}
     {error && <div role="alert" className="alert">{error} <button onClick={() => { setError(""); setRefresh(n => n + 1); }}>Refresh</button></div>}
-    {notice && <p role="status" className="success">{notice}</p>}
+    {notice && <p role="status" className="success"><span>{notice}</span>{notice === "Baseline published." && <> Future analyses can compare requests with this saved scope. <Link href={`${base}/analysis`}>Analyze a change request</Link></>}</p>}
     {!requirements && !error && <p role="status">Loading requirements…</p>}
     {project && <RequirementExtraction projectId={projectId} canWrite={canWrite} canCancel={canReview} externalAiConsent={project.external_ai_consent === true} onComplete={() => setRefresh(n => n + 1)} />}
+    <section className="panel" aria-labelledby="quality-heading">
+      <div className="section-heading"><h2 id="quality-heading">Requirement quality</h2>
+        <button className="primary" disabled={!canWrite || busy || !requirements?.total || !project?.external_ai_consent}
+          onClick={() => void analyzeQuality()}>{busy ? "Queueing…" : Object.values(qualitySelected).some(Boolean) ? `Analyze ${Object.values(qualitySelected).filter(Boolean).length} selected` : "Analyze Requirement Quality"}</button>
+      </div>
+      <p>AI reviews the current project requirements for ambiguity, missing or non-testable acceptance criteria, duplicates, contradictions, unclear roles, and missing business rules. It creates advisory findings only; it never edits requirements or approved baselines.</p>
+      {canWrite && requirements?.total ? <p className="subtle"><button className="text-button" onClick={() => setQualitySelected({})}>Clear selection</button> — leave all unchecked to analyze every active requirement, or check specific requirements below to analyze a subset.</p> : null}
+      {!project?.external_ai_consent && <p className="workflow-notice">Enable external AI processing in project settings before sending requirement context to the configured provider.</p>}
+      {qualityLoading && !qualityRun && <p role="status">Loading quality analysis…</p>}
+      {!qualityHistory.length && !qualityLoading && <p>No requirement quality analyses yet. Add one or more drafts, then run the analyzer.</p>}
+      {qualityHistory.length > 0 && <label>Analysis history
+        <select aria-label="Requirement quality analysis history" value={qualityRunId}
+          onChange={event => setQualityRunId(event.target.value)}>
+          {qualityHistory.map(run => <option key={run.id} value={run.id}>
+            {new Date(run.created_at).toLocaleString()} · {run.status} · {run.findings_count} findings · {run.requirements_count ?? "all"} requirements
+          </option>)}
+        </select>
+      </label>}
+      {qualityRun && <div className="stack">
+        {(qualityRun.status === "queued" || qualityRun.status === "running") && <p role="status">AI analysis is {qualityRun.status}. This page refreshes automatically.</p>}
+        {qualityRun.error && <p role="alert" className="alert">{qualityRun.error}</p>}
+        {qualityRun.status === "failed" && qualityRetryAllowed && canWrite && project?.external_ai_consent && (
+          <button disabled={busy} onClick={async () => {
+            setBusy(true); setError("");
+            const key = crypto.randomUUID();
+            try {
+              await api(`${base}/operations/${qualityRun.operation_id}/retry`, { method: "POST", body: "{}", headers: { "Idempotency-Key": key } }, session.csrf_token);
+              setRefresh(n => n + 1);
+            } catch (e) { setError(message(e)); } finally { setBusy(false); }
+          }}>Retry quality analysis</button>
+        )}
+        <details><summary>Model and input references</summary><p><strong>Model provenance:</strong> {qualityRun.provider} / {qualityRun.model}; {qualityRun.prompt_version}; prompt SHA-256 {qualityRun.prompt_sha256}; input SHA-256 {qualityRun.input_sha256}.</p></details>
+        <ProviderObservations result={{ provider: qualityRun.provider, model: qualityRun.model, provider_observations: qualityRun.provider_observations }} />
+        <details><summary>Provider execution details</summary><pre>{JSON.stringify(qualityRun.provider_observations, null, 2)}</pre></details>
+        {qualityRun.status === "succeeded" && qualityRun.findings.length === 0 && <p>No supported quality findings were returned for this revision set.</p>}
+        {qualityRun.findings.map(finding => <article className="panel decision-card" key={finding.id}>
+          <div className="section-heading"><h3>{finding.category.replaceAll("_", " ")}</h3>
+            <span>{finding.severity} · {finding.review_status.replaceAll("_", " ")}</span></div>
+          <h4>What needs improvement</h4><p>{finding.summary}</p>
+          <h4>Evidence</h4>
+          {finding.citations.map((citation, index) => <blockquote key={`${citation.requirement_version_id}-${index}`}>
+            <p><strong>{citation.requirement_code}</strong> · {citation.quote}</p>
+            <small>Requirement revision {citation.requirement_version_id}
+              {citation.source_version_id && citation.source_span_id ? ` · source ${citation.source_version_id} / span ${citation.source_span_id}` : " · no source passage attached"}
+            </small>
+          </blockquote>)}
+          <h4>Suggested improvement</h4><p>{finding.recommendation}</p>
+          {canReview && finding.review_status === "pending" && <div>
+            <button disabled={busy} onClick={() => void reviewQuality(finding, "accepted")}>Accept finding</button>{" "}
+            <button disabled={busy} onClick={() => void reviewQuality(finding, "needs_revision")}>Request revision</button>{" "}
+            <button disabled={busy} onClick={() => void reviewQuality(finding, "dismissed")}>Dismiss finding</button>
+          </div>}
+        </article>)}
+      </div>}
+    </section>
     {showForm && <section className="panel"><h2>{editing ? `Revise ${editing.code}` : "New requirement draft"}</h2>
       <p>Edits create a new draft revision. Published baselines retain their original revisions.</p>
       <form key={editing?.id ?? "new"} onSubmit={save} className="stack">
         <label>Title<input name="title" required maxLength={200} defaultValue={current?.title} /></label>
         <label>Requirement<textarea name="content" required maxLength={10000} defaultValue={current?.content} /></label>
+        <label>Requirement type<select name="kind" defaultValue={current?.kind ?? "functional"}>
+          <option value="functional">Functional</option>
+          <option value="non_functional">Non-functional</option>
+        </select></label>
+        <label>Acceptance criteria<textarea name="acceptance_criteria" maxLength={1000} defaultValue={current?.acceptance_criteria ?? ""} /></label>
         <RequirementEvidencePicker projectId={projectId} initial={current} />
         <div><button className="primary" disabled={busy} type="submit">{busy ? "Saving…" : "Save draft"}</button> <button type="button" disabled={busy} onClick={() => setShowForm(false)}>Cancel</button></div>
       </form></section>}
@@ -129,23 +289,29 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       <p>Parent revisions are retained for existing baselines and marked superseded for future baselines. Every new draft must cite an exact source passage.</p>
       <p>Parents: {transformParents.map(parent => parent.code).join(", ")}</p>
       <form className="stack" onSubmit={saveTransform}>
-        {Array.from({ length: childCount }, (_, index) => {
+        {childIds.map((childId, index) => {
           const parentVersion = transformParents[0]?.versions.find(version => version.version_number === transformParents[0].current_version);
-          return <fieldset key={index} className="stack"><legend>Child draft {index + 1}</legend>
+          return <fieldset key={childId} className="stack"><legend>Child draft {index + 1}</legend>
             <label>Title<input name={`child_${index}_title`} required maxLength={200} /></label>
             <label>Requirement<textarea name={`child_${index}_content`} required maxLength={10000} /></label>
+            <label>Requirement type<select name={`child_${index}_kind`} defaultValue="functional">
+              <option value="functional">Functional</option>
+              <option value="non_functional">Non-functional</option>
+            </select></label>
+            <label>Acceptance criteria<textarea name={`child_${index}_acceptance_criteria`} maxLength={1000} /></label>
             <RequirementEvidencePicker projectId={projectId} initial={parentVersion} namePrefix={`child_${index}_`} />
-            {transformAction === "split" && childCount > 2 && <button type="button" onClick={() => setChildCount(count => count - 1)}>Remove this child</button>}
+            {transformAction === "split" && childCount > 2 && <button type="button" onClick={() => setChildIds(ids => ids.filter(id => id !== childId))}>Remove this child</button>}
           </fieldset>;
         })}
-        {transformAction === "split" && <button type="button" disabled={childCount >= 10} onClick={() => setChildCount(count => Math.min(count + 1, 10))}>Add another child requirement</button>}
+        {transformAction === "split" && <button type="button" disabled={childCount >= 10} onClick={() => setChildIds(ids => ids.length < 10 ? [...ids, Math.max(...ids) + 1] : ids)}>Add another child requirement</button>}
         <div><button className="primary" disabled={busy}>{busy ? "Saving…" : transformAction === "split" ? "Create split drafts" : "Create merged draft"}</button>{" "}
           <button type="button" disabled={busy} onClick={() => { setTransformAction(null); setTransformParents([]); }}>Cancel</button></div>
       </form>
     </section>}
-    {requirements?.items.length === 0 && <section className="panel"><p>No requirement drafts yet. Create a draft using evidence from your project documents.</p></section>}
+    {requirements?.items.length === 0 && <section className="panel"><h2>What must this project deliver?</h2><p>Start with one testable obligation from your source, such as “Checkout accepts USD payments only.” Choose Create draft, select the supporting passage, and save it for a lead to review. A draft is not agreed scope until it is approved and included in a published baseline.</p></section>}
     <div className="stack">{requirements?.items.map(requirement => <section className="panel" key={requirement.id}>
       <div className="section-heading"><h2>{requirement.code}</h2><span>{requirement.status}</span>{canWrite && requirement.status === "active" && <button disabled={busy} onClick={() => { setEditing(requirement); setShowForm(true); }}>Create revision</button>}</div>
+      {canWrite && requirement.status === "active" && project?.external_ai_consent && <label><input type="checkbox" checked={Boolean(qualitySelected[requirement.id])} onChange={event => setQualitySelected(previous => ({ ...previous, [requirement.id]: event.target.checked }))} /> Select for quality analysis</label>}
       {canReview && requirement.status === "active" && <label><input type="checkbox" checked={Boolean(mergeSelected[requirement.id])} onChange={event => setMergeSelected(previous => {
         const next = { ...previous };
         if (event.target.checked) next[requirement.id] = requirement;
@@ -154,7 +320,10 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       })} /> Select for merge</label>}
       {requirement.versions.map(version => <details key={version.id} open={version.version_number === requirement.current_version}>
         <summary>v{version.version_number} · {version.title} · {version.status}</summary>
-        <p>{version.content}</p>{version.source_quote ? <blockquote>{version.source_quote}</blockquote> : <p>Source evidence is required before approval.</p>}
+        <p>{version.content}</p>
+        <p><strong>Type:</strong> {version.kind === "non_functional" ? "Non-functional" : "Functional"}</p>
+        {version.acceptance_criteria && <p><strong>Acceptance criteria:</strong> {version.acceptance_criteria}</p>}
+        {version.source_quote ? <QuotedPassage text={version.source_quote} sourceHref={sourceCitationHref(projectId, version)} /> : <p>Source evidence is required before approval.</p>}
         {canReview && requirement.status === "active" && version.status === "approved" && <label><input type="checkbox" checked={selected[requirement.id] === version.id} onChange={e => setSelected(previous => { const next = { ...previous }; if (e.target.checked) next[requirement.id] = version.id; else delete next[requirement.id]; return next; })} /> Include this revision in the next baseline</label>}
         {canReview && version.status === "draft" && version.version_number === requirement.current_version && <div>
           <button disabled={busy || !version.source_quote} onClick={() => void mutate(`${base}/requirements/${requirement.id}/approve`, { expected_version: version.version_number }, `${requirement.code} approved.`)}>Approve</button>{" "}
@@ -164,12 +333,12 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       {canReview && requirement.status === "active" && <button disabled={busy} onClick={() => {
         setTransformAction("split");
         setTransformParents([requirement]);
-        setChildCount(2);
+        setChildIds([0, 1]);
       }}>Split into drafts</button>}
       {(requirement.lineage ?? []).length > 0 && <details><summary>Requirement lineage</summary>{(requirement.lineage ?? []).map(edge => <p key={edge.id}>{edge.action}: {edge.parent_requirement_code} → {edge.child_requirement_code}</p>)}</details>}
     </section>)}</div>
     {requirements && <nav aria-label="Requirement pages"><button disabled={page === 1 || busy} onClick={() => setPage(p => p - 1)}>Previous</button> Page {page} <button disabled={page * 25 >= requirements.total || busy} onClick={() => setPage(p => p + 1)}>Next</button></nav>}
-    {canReview && <section className="panel"><h2>Publish selected scope</h2><p>{Object.keys(selected).length} approved revisions selected. Selections persist across pages; only one revision per requirement can be selected.</p>
+    {canReview && <section className="panel" id="publish-scope"><h2>Publish selected scope</h2><p>A baseline freezes the selected approved revisions as your agreed scope. Later edits create new drafts without changing this agreement.</p><p>{Object.keys(selected).length} approved revisions selected. Selections persist across pages; only one revision per requirement can be selected.</p>
       <button className="primary" disabled={busy || !Object.keys(selected).length} onClick={async () => { if (await mutate(`${base}/baselines`, { requirement_version_ids: Object.values(selected).sort() }, "Baseline published.", true)) setSelected({}); }}>Publish baseline</button>
     </section>}
     {canReview && Object.keys(mergeSelected).length >= 2 && <section className="panel"><h2>Merge selected requirements</h2>
@@ -177,11 +346,11 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       <button disabled={busy} onClick={() => {
         setTransformAction("merge");
         setTransformParents(Object.values(mergeSelected));
-        setChildCount(1);
+        setChildIds([0]);
       }}>Create merged draft</button>{" "}
       <button disabled={busy} onClick={() => setMergeSelected({})}>Clear merge selection</button>
     </section>}
-    <section className="panel"><h2>Published baselines</h2>{baselines.length ? baselines.map(b => <details key={b.id}><summary>B{b.number} · {b.items.length} requirements</summary><ul>{b.items.map(item => <li key={item.requirement_version_id}>{item.requirement_code} · revision {item.requirement_version_id}</li>)}</ul></details>) : <p>No published baselines on this page.</p>}
+    <section className="panel" id="baselines"><h2>Published baselines</h2><p>A baseline is a saved agreement about what to build. B1 means Baseline 1. Use the same baseline when comparing changes and reviewing delivery evidence.</p><p>{canReview && <a className="text-button" href="#publish-scope">Prepare a new baseline</a>} <Link className="text-button" href={`${base}/analysis`}>Next: compare a change request</Link></p>{baselines.length ? baselines.map(b => <BaselineSummary key={b.id} projectId={projectId} baseline={b} />) : <p>No published baselines on this page. A lead must approve requirements, select the revisions to include, and choose Publish baseline.</p>}
       <nav aria-label="Baseline pages"><button disabled={baselinePage === 1} onClick={() => setBaselinePage(p => p - 1)}>Previous</button> Page {baselinePage} <button disabled={baselines.length < 25} onClick={() => setBaselinePage(p => p + 1)}>Next</button></nav>
     </section>
   </>;

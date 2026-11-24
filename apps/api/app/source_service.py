@@ -43,6 +43,8 @@ def save_source(
     storage: Storage,
     document_id: str | None = None,
     manual: bool = False,
+    *,
+    commit: bool = True,
 ) -> UploadOut:
     source_access(db, auth, project_id, write=True)
     from app.config import get_settings
@@ -135,5 +137,8 @@ def save_source(
         )
     )
     audit(db, auth.user, "document.uploaded", version.id, project_id, manual=manual)
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()
     return result

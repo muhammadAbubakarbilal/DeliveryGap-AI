@@ -50,6 +50,10 @@ class Finding(Base):
     input_span_end: Mapped[int | None] = mapped_column(Integer)
     review_status: Mapped[str] = mapped_column(String(24), default="pending")
     revision: Mapped[int] = mapped_column(Integer, default=1)
+    ai_impact_explanation: Mapped[str | None] = mapped_column(Text)
+    ai_impact_explanation_status: Mapped[str] = mapped_column(String(24), default="not_requested")
+    ai_impact_generation_warning: Mapped[str | None] = mapped_column(Text)
+    ai_impact_operation_id: Mapped[str | None] = mapped_column(String(36))
     __table_args__ = (
         ForeignKeyConstraint(
             ["project_id", "requirement_version_id"],

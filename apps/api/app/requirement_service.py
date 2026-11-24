@@ -1,7 +1,7 @@
 from typing import Literal, NoReturn
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.commands import lock_write, remember, replay
@@ -28,7 +28,7 @@ from app.requirement_schemas import (
     ReviewInput,
 )
 from app.security import Principal, audit, project_access
-from app.source_models import SourceSpan
+from app.source_models import DocumentVersion, SourceSpan
 
 
 def invalid_lineage_action() -> NoReturn:
@@ -57,8 +57,15 @@ def lineage_output(lineage: RequirementLineage, codes: dict[str, str]) -> Requir
 
 
 def output(db: Session, row: Requirement) -> RequirementOut:
-    versions = db.scalars(
-        select(RequirementVersion)
+    versions = db.execute(
+        select(RequirementVersion, DocumentVersion.document_id)
+        .outerjoin(
+            DocumentVersion,
+            and_(
+                DocumentVersion.project_id == row.project_id,
+                DocumentVersion.id == RequirementVersion.source_version_id,
+            ),
+        )
         .where(
             RequirementVersion.project_id == row.project_id,
             RequirementVersion.requirement_id == row.id,
@@ -102,7 +109,12 @@ def output(db: Session, row: Requirement) -> RequirementOut:
         code=row.code,
         current_version=row.current_version,
         status=row.status,
-        versions=[RequirementVersionOut.model_validate(v) for v in versions],
+        versions=[
+            RequirementVersionOut.model_validate(version).model_copy(
+                update={"source_document_id": document_id}
+            )
+            for version, document_id in versions
+        ],
         lineage=[lineage_output(lineage, codes) for lineage in lineage_rows],
     )
 
@@ -160,6 +172,8 @@ def add_version(
         version_number=row.current_version,
         title=body.title,
         content=body.content,
+        kind=body.kind,
+        acceptance_criteria=body.acceptance_criteria,
         source_version_id=body.source_version_id,
         source_span_id=body.source_span_id,
         source_quote=body.source_quote,

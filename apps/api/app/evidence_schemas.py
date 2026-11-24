@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator, mod
 class ArtifactCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     expected_revision: int | None = Field(default=None, ge=1)
-    kind: str = Field(pattern="^(task|test|pull_request)$")
+    kind: str = Field(pattern="^(task|test|pull_request|deployment|manual)$")
     external_id: str = Field(min_length=1, max_length=120)
     title: str = Field(min_length=1, max_length=300)
     description: str = Field(default="", max_length=20_000)

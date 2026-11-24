@@ -1,0 +1,158 @@
+{
+  "timestamp": "2026-10-27T02:58:10.458254+00:00",
+  "mode": "isolated synthetic API/worker harness; fixture baseline, no human reviews",
+  "stages": {
+    "analysis": {
+      "id": "ae529709-cc4f-4276-9e14-9c9f28f474d6",
+      "kind": "analysis",
+      "status": "failed",
+      "result": {
+        "failure": {
+          "category": "validation_failed",
+          "retryable": false
+        },
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 157,
+              "candidatesTokenCount": 27,
+              "totalTokenCount": 643,
+              "thoughtsTokenCount": 459
+            },
+            "measured_cost": null,
+            "elapsed_ms": 3366.563
+          }
+        ],
+        "processing_time_ms": 3580.038,
+        "project_id": "0436275d-7988-4ca8-8100-10c92a9809f4",
+        "operation_id": "ae529709-cc4f-4276-9e14-9c9f28f474d6",
+        "input_text": "Add EUR and GBP checkout.",
+        "baseline_id": "db08d7ea-a89f-4cd3-98c3-4946a9a6489c",
+        "config_sha256": "8ff301bc5ce5a6005b4e03864ddff9693dc1357cff9280977d313cf4e241379e",
+        "baseline_number": 1
+      },
+      "error": "Analysis output unavailable or invalid; no findings saved",
+      "attempts": 1,
+      "created_at": "2026-10-27T02:58:10.473975",
+      "rows": [],
+      "display_status": "Validation failed"
+    },
+    "assistant": {
+      "id": "28848951-d1ba-4117-89a5-be9a4d356977",
+      "kind": "assistant",
+      "status": "succeeded",
+      "result": {
+        "question": "What checkout currency was approved?",
+        "baseline_id": "db08d7ea-a89f-4cd3-98c3-4946a9a6489c",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "project-assistant-v1",
+        "prompt_sha256": "80dd491548d74330fbbe9a3e0da2b540339414036761c23ba69ff61df7c27d4f",
+        "semantic_support_review": "pending",
+        "cost": null,
+        "retrieval": "bm25_project_record_retrieval",
+        "corpus_size": 1,
+        "records": [
+          {
+            "id": "83d1d749-67db-425a-8498-43a68bf39a06",
+            "code": "requirement",
+            "title": "Checkout",
+            "content": "Approved requirement: Checkout. Checkout accepts USD payments only.",
+            "source_quote": "Checkout accepts USD payments only.",
+            "href": "/projects/0436275d-7988-4ca8-8100-10c92a9809f4/requirements",
+            "source_span_id": "1445716c-4aa8-4fca-84f6-2cab06b39e3c"
+          }
+        ],
+        "records_sha256": "19c40f3a3e73739c65e5b4ca31832c2a5b2f7b6435417ba6263ac0fa139e49ee",
+        "inference": "provider_response_validated",
+        "inference_provenance": "deterministic_retrieval_plus_llm",
+        "answer": {
+          "statements": [
+            {
+              "text": "The approved checkout currency is USD.",
+              "record_id": "83d1d749-67db-425a-8498-43a68bf39a06",
+              "quote": "Checkout accepts USD payments only."
+            }
+          ],
+          "insufficient_evidence": false
+        },
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 329,
+              "candidatesTokenCount": 95,
+              "totalTokenCount": 530,
+              "thoughtsTokenCount": 106
+            },
+            "measured_cost": null,
+            "elapsed_ms": 1664.473
+          }
+        ],
+        "processing_time_ms": 1845.681,
+        "project_id": "0436275d-7988-4ca8-8100-10c92a9809f4",
+        "operation_id": "28848951-d1ba-4117-89a5-be9a4d356977"
+      },
+      "error": null,
+      "attempts": 1,
+      "created_at": "2026-10-27T02:58:14.119221",
+      "rows": [],
+      "display_status": "Completed"
+    },
+    "delivery": {
+      "id": "eee22da0-7b53-46cf-b1e8-5ca831decf3e",
+      "baseline_id": "db08d7ea-a89f-4cd3-98c3-4946a9a6489c",
+      "provider": "ai-assisted",
+      "status": "succeeded",
+      "metadata": {
+        "candidate_count": 0,
+        "warning": "AI draft is advisory; deterministic failed-test contradictions remain authoritative.",
+        "provider": "gemini",
+        "model": "gemini-2.5-flash",
+        "prompt_version": "delivery-explanation-v2",
+        "prompt_sha256": "13c7b01760efb0c9696774abb8a4485133ba0bc6ed6b559709ba75df93d103d6",
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 243,
+              "candidatesTokenCount": 172,
+              "totalTokenCount": 1195,
+              "thoughtsTokenCount": 780
+            },
+            "measured_cost": null,
+            "elapsed_ms": 5211.88
+          }
+        ],
+        "processing_time_ms": 5364.072
+      },
+      "error": null,
+      "created_at": "2026-10-27T02:58:21.349695Z",
+      "findings": [
+        {
+          "id": "f0c8fe17-3a0c-4174-81a9-1d5e17502ae6",
+          "run_id": "eee22da0-7b53-46cf-b1e8-5ca831decf3e",
+          "baseline_id": "db08d7ea-a89f-4cd3-98c3-4946a9a6489c",
+          "requirement_version_id": "83d1d749-67db-425a-8498-43a68bf39a06",
+          "assessment": "no_linked_evidence",
+          "explanation": "No accepted delivery evidence is currently linked to this approved requirement. This indicates an evidence gap, not necessarily a lack of implementation.",
+          "supporting_evidence_ids": [],
+          "contradictory_evidence_ids": [],
+          "missing_evidence": "No accepted evidence linked",
+          "next_action": "Locate and link relevant delivery evidence such as a task, test, pull request, or deployment record for review.",
+          "review_status": "pending",
+          "revision": 1,
+          "reviewed_by": null,
+          "reviewed_at": null
+        }
+      ]
+    }
+  }
+}

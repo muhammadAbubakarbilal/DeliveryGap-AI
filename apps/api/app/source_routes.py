@@ -1,3 +1,4 @@
+import hashlib
 import re
 from typing import Annotated
 from urllib.parse import quote
@@ -163,6 +164,10 @@ def download(project_id: str, version_id: str, auth: Auth, db: DB, storage: Stor
         content = storage.get(version.storage_key)
     except Exception as exc:
         raise HTTPException(503, "The original is temporarily unavailable") from exc
+    if len(content) != version.byte_size or hashlib.sha256(content).hexdigest() != version.sha256:
+        raise HTTPException(
+            503, "Original integrity check failed. Contact the workspace administrator."
+        )
     return Response(
         content,
         media_type="application/octet-stream",

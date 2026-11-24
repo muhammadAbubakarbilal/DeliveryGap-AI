@@ -16,6 +16,7 @@ from app.evidence_schemas import (
     LinkReview,
     TraceabilityOut,
 )
+from app.integration_access import current_artifact_clause
 from app.requirement_models import Baseline, BaselineItem
 from app.security import Principal, audit, project_access
 
@@ -104,7 +105,7 @@ def artifacts(project_id: str, auth: Principal, db: Session, page: int = 1) -> l
         ArtifactOut.model_validate(a)
         for a in db.scalars(
             select(DeliveryArtifact)
-            .where(DeliveryArtifact.project_id == project_id)
+            .where(DeliveryArtifact.project_id == project_id, current_artifact_clause())
             .order_by(DeliveryArtifact.updated_at.desc())
             .offset((page - 1) * 25)
             .limit(25)
@@ -127,7 +128,9 @@ def create_link(
     )
     artifact = db.scalar(
         select(DeliveryArtifact).where(
-            DeliveryArtifact.project_id == project_id, DeliveryArtifact.id == body.artifact_id
+            DeliveryArtifact.project_id == project_id,
+            DeliveryArtifact.id == body.artifact_id,
+            current_artifact_clause(),
         )
     )
     if not req or not artifact:
@@ -189,7 +192,15 @@ def review_link(
         raise HTTPException(404, "Traceability link not found")
     if link.revision != body.expected_revision:
         raise HTTPException(409, "Link changed; refresh before deciding")
-    artifact = db.get_one(DeliveryArtifact, link.artifact_id)
+    artifact = db.scalar(
+        select(DeliveryArtifact).where(
+            DeliveryArtifact.id == link.artifact_id,
+            DeliveryArtifact.project_id == project_id,
+            current_artifact_clause(),
+        )
+    )
+    if artifact is None:
+        raise HTTPException(409, "Evidence is no longer part of the current source binding")
     if body.review_status == "accepted" and body.expected_artifact_revision != artifact.revision:
         raise HTTPException(
             409, "Artifact changed or revision missing; inspect it before accepting"
@@ -238,7 +249,11 @@ def review_links(
         db.execute(
             select(ArtifactLink, DeliveryArtifact)
             .join(DeliveryArtifact, DeliveryArtifact.id == ArtifactLink.artifact_id)
-            .where(ArtifactLink.project_id == project_id, ArtifactLink.id.in_(ids))
+            .where(
+                ArtifactLink.project_id == project_id,
+                ArtifactLink.id.in_(ids),
+                current_artifact_clause(),
+            )
             .with_for_update()
         )
     )
@@ -324,6 +339,7 @@ def traceability(
             ArtifactLink.requirement_version_id.in_(
                 [item.requirement_version_id for item in items]
             ),
+            current_artifact_clause(),
         )
     ):
         grouped.setdefault(link.requirement_version_id, []).append(

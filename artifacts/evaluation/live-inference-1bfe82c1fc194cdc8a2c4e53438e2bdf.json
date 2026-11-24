@@ -1,0 +1,67 @@
+{
+  "timestamp": "2026-10-26T15:26:27.949876+00:00",
+  "mode": "live_provider_isolated_api_worker_harness",
+  "infrastructure": "SQLite test database, real filesystem originals, in-process worker",
+  "provider": "gemini",
+  "completion_model": "gemini-2.5-flash",
+  "embedding_model": "gemini-embedding-001",
+  "human_review": "pending; approval and publication not automated",
+  "steps": {
+    "upload_parse": {
+      "span_count": 2,
+      "elapsed_ms": 196.39619999998104
+    },
+    "extraction": {
+      "status": "failed",
+      "error": "AI provider returned HTTP 429; check plan, quota and configuration",
+      "elapsed_ms": 1432.349200000317,
+      "result": {
+        "status": "failed",
+        "failure": {
+          "category": "quota_exhausted",
+          "retryable": false,
+          "retry_after_seconds": null,
+          "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+        },
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 429,
+            "usage": null,
+            "measured_cost": null,
+            "failure": {
+              "category": "quota_exhausted",
+              "retryable": false,
+              "retry_after_seconds": null,
+              "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+            },
+            "elapsed_ms": 563.268
+          }
+        ],
+        "batches_completed": 0,
+        "batches_total": 1,
+        "proposals": [],
+        "processing_time_ms": 1389.397,
+        "last_attempt_processing_ms": 1389.397,
+        "model_metadata": {
+          "provider": "gemini",
+          "completion_model": "gemini-2.5-flash"
+        },
+        "prompt_version": "extract-v2",
+        "prompt_sha256": "ab407df0dc8de21a7df255b13b399d7da22616cb2fdb258ac1f2a5e715990026",
+        "config_sha256": "d43980b08488a4e2716ca8180d0b0ba352268ad484d43d062886d50bb7e78e00",
+        "project_id": "9ba6af1e-4264-41ce-bd0f-be2d03c10d82",
+        "operation_id": "feaeb5ad-1cd2-4515-b6dc-f36cf9675874",
+        "source_version_id": "226ba383-ec35-4172-a9c6-ba76c13b8b09"
+      }
+    },
+    "embedding_probe": {
+      "status": "completed",
+      "count": 1,
+      "dimensions": 1024,
+      "elapsed_ms": 1349.4052000005468
+    }
+  },
+  "proposals": []
+}

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 
 class ImportPreview(BaseModel):
@@ -49,6 +49,18 @@ class ReportCreate(BaseModel):
         return self
 
 
+class ReportHistoryOut(BaseModel):
+    id: str
+    revision: int
+    baseline_id: str
+    baseline_number: int
+    generated_at: datetime
+    generation_mode: Literal["llm", "deterministic_fallback"]
+    provider: str | None
+    model: str | None
+    warning: str | None
+
+
 class OperationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -58,6 +70,32 @@ class OperationOut(BaseModel):
     error: str | None
     attempts: int
     created_at: datetime
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def display_status(self) -> str:
+        failure = (self.result or {}).get("failure")
+        if self.status == "failed" and isinstance(failure, dict):
+            return {
+                "quota_exhausted": "Quota exhausted",
+                "validation_failed": "Validation failed",
+                "configuration_failed": "Configuration required",
+            }.get(str(failure.get("category")), "Temporarily unavailable")
+        if self.status == "succeeded" and self.kind in {
+            "analysis",
+            "extraction",
+            "requirement_quality",
+            "evidence_discovery",
+            "assistant",
+        }:
+            return "Needs human review"
+        return {
+            "queued": "Processing",
+            "running": "Processing",
+            "succeeded": "Completed",
+            "failed": "Failed",
+            "cancelled": "Cancelled",
+        }.get(self.status, self.status)
 
 
 class PreviewRow(BaseModel):

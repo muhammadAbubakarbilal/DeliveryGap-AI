@@ -1,4 +1,6 @@
 "use client";
+import { findingLabels } from "@/lib/workflow-language";
+import { QuotedPassage } from "./quoted-passage";
 import { useEffect, useRef, useState } from "react";
 import { api, message } from "@/lib/api";
 import type { components } from "@/lib/api-types";
@@ -52,13 +54,13 @@ export function ManualChange({projectId, baselines, canWrite, onSaved}: {
       setBaseline(e.target.value); setSelected(""); setQuote(""); setCitations([]); setError(""); setLoading(Boolean(e.target.value));
     }}><option value="">Choose a published baseline</option>{baselines.map(b => <option key={b.id} value={b.id}>B{b.number}</option>)}</select></label>
       <label>Requested change<textarea name="request" required maxLength={20000} rows={3}/></label>
-      <label>Proposed classification<select value={classification} onChange={e => setClassification(e.target.value as Input["classification"])}>{classes.map(c => <option key={c} value={c}>{c.replaceAll("_", " ")}</option>)}</select></label>
+      <label>Proposed classification<select value={classification} onChange={e => setClassification(e.target.value as Input["classification"])}>{classes.map(c => <option key={c} value={c}>{findingLabels[c] ?? c}</option>)}</select></label>
       <p>Conflict needs an explicit incompatible condition. A potential addition needs a concrete extension and must acknowledge that other provisions may cover it.</p>
       {loading && <p role="status">Loading baseline evidence…</p>}
       <label>Cited approved requirement<select required={required} disabled={!baseline || loading} value={selected} onChange={e => {
         setSelected(e.target.value); setQuote(citations.find(c => c.requirement_version_id === e.target.value)?.source_quote ?? "");
       }}><option value="">No supporting evidence</option>{citations.map(c => <option key={c.requirement_version_id} value={c.requirement_version_id}>{c.requirement_code} · {c.title}</option>)}</select></label>
-      {source && <><h3>Approved requirement</h3><p>{source.content}</p><h3>Original source quote</h3><blockquote>{source.source_quote || "No source quote available."}</blockquote></>}
+      {source && <><h3>Approved requirement</h3><p>{source.content}</p><h3>Original source quote</h3><QuotedPassage text={source.source_quote || "No source quote available."} /></>}
       <label>Exact supporting quote<textarea value={quote} onChange={e => setQuote(e.target.value)} required={required || Boolean(selected)} maxLength={20000} rows={3}/></label>
       <label>Reasoning for this proposal<textarea name="rationale" required maxLength={4000} rows={3}/></label>
       <button className="primary" disabled={busy || loading || !baseline}>Save manual proposal</button>

@@ -1,4 +1,6 @@
 "use client";
+import { ReportContent } from "@/components/information-design";
+import { findingLabels, processingLabel } from "@/lib/workflow-language";
 
 import { useEffect, useRef, useState } from "react";
 import { api, message } from "@/lib/api";
@@ -9,9 +11,10 @@ type Operation = components["schemas"]["OperationOut"];
 type Preview = components["schemas"]["PreviewOut"];
 type Overview = components["schemas"]["OverviewOut"];
 type Run = components["schemas"]["AnalysisOut"];
+type ReportHistory = components["schemas"]["ReportHistoryOut"];
 
-export function ImportsReports({ projectId, baselineId, canWrite, onImported, refreshVersion }: {
-  projectId: string; baselineId: string; canWrite: boolean; onImported: () => void; refreshVersion: number;
+export function ImportsReports({ projectId, baselineId, baselines, onBaselineChange, canWrite, externalAiConsent, onImported, refreshVersion }: {
+  projectId: string; baselineId: string; baselines: components["schemas"]["BaselineOut"][]; onBaselineChange: (id: string) => void; canWrite: boolean; externalAiConsent: boolean; onImported: () => void; refreshVersion: number;
 }) {
   const session = useSession();
   const base = `/projects/${projectId}`;
@@ -21,6 +24,7 @@ export function ImportsReports({ projectId, baselineId, canWrite, onImported, re
   const [preview, setPreview] = useState<Preview | null>(null);
   const [partial, setPartial] = useState(false);
   const [operations, setOperations] = useState<Operation[]>([]);
+  const [reportHistory, setReportHistory] = useState<ReportHistory[]>([]);
   const [counts, setCounts] = useState<Overview | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [runPages, setRunPages] = useState<Record<string, number>>({});
@@ -43,8 +47,12 @@ export function ImportsReports({ projectId, baselineId, canWrite, onImported, re
     let timer: ReturnType<typeof setTimeout> | undefined;
     async function load() {
       try {
-        const rows = await api<Operation[]>(`${base}/operations?page=${page}`, { signal: controller.signal });
+        const [rows, reports] = await Promise.all([
+          api<Operation[]>(`${base}/operations?page=${page}`, { signal: controller.signal }),
+          api<ReportHistory[]>(`${base}/reports?page=1`, { signal: controller.signal }),
+        ]);
         setOperations(rows);
+        setReportHistory(reports);
         for (const row of rows) {
           if (row.status === "succeeded" && !completed.current.has(row.id)) {
             completed.current.add(row.id);
@@ -80,7 +88,8 @@ export function ImportsReports({ projectId, baselineId, canWrite, onImported, re
     setBusy(true); setError("");
     try { await work(); } catch (e) { setError(message(e)); } finally { setBusy(false); }
   }
-  return <section className="panel"><h2>CSV imports and reports</h2>
+  useEffect(() => { if (window.location.hash === "#reports") document.getElementById("reports")?.scrollIntoView({ block: "start" }); }, []);
+  return <><section className="panel" id="imports"><h2>Import delivery evidence</h2><p>Bring in task or test records from a CSV. Preview first, fix invalid rows, then confirm the import. Imported links remain proposals until reviewed.</p>
     {error && <p role="alert" className="alert">{error} <button onClick={() => { setError(""); setRefresh(n => n + 1); }}>Retry</button></p>}
     {canWrite && <form className="stack" onSubmit={event => { event.preventDefault(); void action(async () => {
       if (!file || file.size > 1_000_000) throw new Error("Choose a CSV up to 1 MB.");
@@ -103,13 +112,17 @@ export function ImportsReports({ projectId, baselineId, canWrite, onImported, re
       {canWrite && preview.status === "preview" && <><label><input type="checkbox" checked={partial} onChange={e => setPartial(e.target.checked)} /> Import valid rows even if some rows are rejected</label>
         <button disabled={busy} onClick={() => void action(async () => { const result = await send<Operation>(`/imports/${preview.id}/commit`, { accept_partial: partial }); setPreview({ ...preview, ...result }); })}>Confirm import</button></>}
     </div>}
-    <h3>Baseline overview and frozen reports</h3>
-    {!baselineId ? <p>Select a published baseline above.</p> : <>
+    </section><section className="panel" id="reports"><h2>Reports</h2><p>Create a saved review snapshot for stakeholders: agreed requirements, finding decisions, and delivery evidence at the time of generation. Later changes do not alter a saved report.</p>
+    <label htmlFor="report-baseline">Report baseline</label><select id="report-baseline" aria-describedby="report-baseline-help" value={baselineId} onChange={event => onBaselineChange(event.target.value)}><option value="">Choose a published baseline</option>{baselines.map(b => <option key={b.id} value={b.id}>B{b.number}</option>)}</select><p id="report-baseline-help" className="subtle">This also selects the scope shown in Traceability. Use baseline pagination there to find older agreements.</p>
+    {error && <p role="alert" className="alert">{error} <button onClick={() => { setError(""); setRefresh(n => n + 1); }}>Refresh report activity</button></p>}
+    {!baselineId ? <p className="workflow-notice">First choose a published baseline above. You can also <a className="text-button" href="#traceability">choose a published baseline in Traceability</a>. No baseline yet? Approve requirements and publish your agreed scope. CSV imports and change analysis are optional.</p> : <>
       {counts?.baseline_id === baselineId && <p>{counts.requirements} requirements · {counts.accepted_current_evidence} with accepted current evidence · {counts.missing_current_evidence} without accepted current evidence · {counts.stale_links} stale links · {counts.pending_findings} pending finding proposals.</p>}
-      <fieldset className="stack"><legend>Filter report findings</legend>
+      <p>By default, your report includes all findings for this baseline, along with requirements and delivery evidence. Optional filters below narrow the findings only.</p>
+      {counts?.baseline_id !== baselineId && !error && <p role="status">Loading the review summary for this baseline…</p>}
+      <details><summary>Customize report findings (optional)</summary><fieldset className="stack" disabled={counts?.baseline_id !== baselineId}><legend>Filter report findings</legend>
         <p>Leave runs unselected to include all runs for this baseline. Leave a finding filter empty to include every value.</p>
         <div className="table-scroll"><table><caption>Analysis runs in this baseline</caption><thead><tr><th>Select</th><th>Created</th><th>Provider</th><th>Finding proposals</th></tr></thead><tbody>
-          {runs.map(run => <tr key={run.id}><td><label><input type="checkbox" checked={selectedRunIds.includes(run.id)} onChange={event => setSelectedRunIdsByBaseline(previous => {
+          {(counts?.baseline_id === baselineId ? runs : []).map(run => <tr key={run.id}><td><label><input type="checkbox" checked={selectedRunIds.includes(run.id)} onChange={event => setSelectedRunIdsByBaseline(previous => {
             const current = previous[baselineId] ?? [];
             return { ...previous, [baselineId]: event.target.checked ? [...new Set([...current, run.id])] : current.filter(id => id !== run.id) };
           })} /> Include run</label></td><td>{new Date(run.created_at).toLocaleString()}</td><td>{run.provider}</td><td>{run.findings.length}</td></tr>)}
@@ -117,24 +130,42 @@ export function ImportsReports({ projectId, baselineId, canWrite, onImported, re
         </tbody></table></div>
         <nav aria-label="Report run pages"><button type="button" disabled={runPage === 1} onClick={() => setRunPages(previous => ({ ...previous, [baselineId]: runPage - 1 }))}>Previous runs</button> Page {runPage} <button type="button" disabled={runs.length < 25} onClick={() => setRunPages(previous => ({ ...previous, [baselineId]: runPage + 1 }))}>Next runs</button></nav>
         <fieldset><legend>Finding classifications</legend>
-          {["IN_SCOPE", "POTENTIAL_SCOPE_ADDITION", "CONFLICT", "AMBIGUOUS", "INSUFFICIENT_EVIDENCE"].map(value => <label key={value}><input type="checkbox" checked={classifications.includes(value)} onChange={event => setClassifications(current => event.target.checked ? [...current, value] : current.filter(item => item !== value))} /> {value.replaceAll("_", " ")}</label>)}
+          {["IN_SCOPE", "POTENTIAL_SCOPE_ADDITION", "CONFLICT", "AMBIGUOUS", "INSUFFICIENT_EVIDENCE"].map(value => <label key={value}><input type="checkbox" checked={classifications.includes(value)} onChange={event => setClassifications(current => event.target.checked ? [...current, value] : current.filter(item => item !== value))} /> {findingLabels[value] ?? value.replaceAll("_", " ")}</label>)}
         </fieldset>
         <fieldset><legend>Review states</legend>
           {["pending", "confirmed", "dismissed", "clarification_requested"].map(value => <label key={value}><input type="checkbox" checked={reviewStatuses.includes(value)} onChange={event => setReviewStatuses(current => event.target.checked ? [...current, value] : current.filter(item => item !== value))} /> {value.replaceAll("_", " ")}</label>)}
         </fieldset>
-        {canWrite && <button className="primary" disabled={busy} onClick={() => void action(async () => {
+      </fieldset></details>
+        {canWrite && <button className="primary" disabled={busy || counts?.baseline_id !== baselineId} onClick={() => void action(async () => {
           await send("/reports", {
             baseline_id: baselineId,
             run_ids: selectedRunIds.length ? selectedRunIds : null,
             classifications,
             review_statuses: reviewStatuses,
           });
-        })}>Generate frozen report</button>}
-      </fieldset>
+        })}>Generate executive report</button>}
     </>}
-    <h3>Recent jobs</h3>
+        <h3>Saved report history</h3>
+        {!reportHistory.length && <p>No report revisions saved yet.</p>}
+        {reportHistory.map(saved => <article className="panel" key={saved.id}>
+          <div className="section-heading"><h4>Revision {saved.revision} · Baseline B{saved.baseline_number}</h4>
+            <span>{saved.generation_mode === "llm" ? "AI-generated" : "Deterministic fallback"}</span></div>
+          <p>{new Date(saved.generated_at).toLocaleString()}
+            {saved.provider && saved.model ? ` · ${saved.provider} / ${saved.model}` : ""}
+          </p>
+          {saved.warning && <p role="status" className="workflow-notice">{saved.warning}</p>}
+          <button onClick={() => void action(async () => {
+            const response = await fetch(`/api/v1${base}/reports/${saved.id}/download?format=md`, { cache: "no-store", credentials: "same-origin" });
+            if (!response.ok) throw new Error("Report unavailable. Sign in again if your session expired.");
+            setReport(await response.text());
+          })}>Preview revision {saved.revision}</button>{" "}
+          <a href={`/api/v1${base}/reports/${saved.id}/download?format=md`}>Download Markdown</a>{" · "}
+          <a href={`/api/v1${base}/reports/${saved.id}/download?format=csv`}>Download CSV</a>
+        </article>)}
+        {!externalAiConsent && baselineId && <p className="workflow-notice">External AI consent is off. Generated reports will use an explicitly labeled deterministic executive summary with no AI recommendations.</p>}
+        <h3>Import and report activity</h3><p>When a report is ready, preview it or download Markdown for reading and CSV for spreadsheets.</p>
     {!operations.length && <p>No imports or reports on this page.</p>}
-    {operations.map(op => <div key={op.id}><p>{op.kind} · {op.status} · {new Date(op.created_at).toLocaleString()}</p>
+    {operations.map(op => <div key={op.id}><p>{op.kind === "report" ? "Review report" : op.kind === "import" ? "Evidence import" : op.kind === "analysis" ? "Change analysis" : "Requirement extraction"} · {processingLabel(op.status)} · {new Date(op.created_at).toLocaleString()}</p>
       {op.status === "queued" && <p role="status">Queued for the background worker. This page updates automatically.</p>}
       {op.error && <p role="alert">{op.error}</p>}
       {op.kind === "import" && <button onClick={() => void action(async () => setPreview(await api<Preview>(`${base}/operations/${op.id}`)))}>Inspect import</button>}
@@ -146,6 +177,6 @@ export function ImportsReports({ projectId, baselineId, canWrite, onImported, re
       </div>}
     </div>)}
     <nav aria-label="Import and report pages"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous jobs</button> Page {page} <button disabled={operations.length < 25} onClick={() => setPage(p => p + 1)}>Next jobs</button></nav>
-    {report && <details open><summary>Frozen report preview</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{report}</pre></details>}
-  </section>;
+    {report && <details open><summary>Frozen report preview</summary><ReportContent text={report} /><details><summary>Original report text</summary><pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{report}</pre></details></details>}
+  </section></>;
 }

@@ -1,0 +1,80 @@
+{
+  "timestamp": "2026-10-28T18:47:44.070213+00:00",
+  "mode": "single bounded real-provider scope run; synthetic fixture baseline",
+  "provider": "gemini",
+  "operation_id": "8f032112-7019-43a8-8cdb-7ce2e8aad52d",
+  "status": "failed",
+  "failure": {
+    "category": "quota_exhausted",
+    "retryable": false,
+    "retry_after_seconds": null,
+    "message": "AI provider returned HTTP 429; check plan, quota and configuration",
+    "stage": "classification",
+    "request_index": 0
+  },
+  "provider_observations": [
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 200,
+      "usage": {
+        "promptTokenCount": 157,
+        "candidatesTokenCount": 27,
+        "totalTokenCount": 409,
+        "thoughtsTokenCount": 225
+      },
+      "measured_cost": null,
+      "elapsed_ms": 2572.36,
+      "finish_reason": "STOP"
+    },
+    {
+      "attempt": 1,
+      "model": "gemini-embedding-001",
+      "status": 200,
+      "usage": null,
+      "measured_cost": null,
+      "elapsed_ms": 629.427
+    },
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 429,
+      "usage": null,
+      "measured_cost": null,
+      "failure": {
+        "category": "quota_exhausted",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+      },
+      "elapsed_ms": 1148.588
+    }
+  ],
+  "decomposition": {
+    "segments": [
+      {
+        "request_index": 0,
+        "start": 0,
+        "submitted_end": 25,
+        "validated_end": 25,
+        "quote_length": 25,
+        "unique_exact_quote": true,
+        "end_corrected": false
+      }
+    ]
+  },
+  "stage_timings_ms": {},
+  "segment_summary": [
+    {
+      "request_index": 0,
+      "status": "failed",
+      "candidate_count": null,
+      "classification": null,
+      "citation_valid": null,
+      "validation": null
+    }
+  ],
+  "retrieved_candidate_ids": [],
+  "findings": [],
+  "run_outcome": null
+}

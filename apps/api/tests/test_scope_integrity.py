@@ -36,6 +36,23 @@ def grounded(client, login, database):
     return base, body
 
 
+def test_requirement_rejects_citation_span_from_another_version(client, login, database):
+    base, body = grounded(client, login, database)
+    storage = app.dependency_overrides[get_storage]()
+    other_source = client.post(
+        base + "/documents/manual",
+        json={"title": "Replacement source", "text": "Replacement source passage."},
+        headers={"Idempotency-Key": str(uuid4())},
+    ).json()
+    run_parse(database, storage, other_source["job_id"])
+    response = client.post(
+        base + "/requirements",
+        json={**body, "source_version_id": other_source["version_id"]},
+        headers={"Idempotency-Key": str(uuid4())},
+    )
+    assert response.status_code == 422
+
+
 def test_scope_commands_replay_and_approved_version_cannot_be_rejected(client, login, database):
     base, body = grounded(client, login, database)
     headers = {"Idempotency-Key": str(uuid4())}

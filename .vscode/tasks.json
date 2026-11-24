@@ -18,7 +18,7 @@
 		{
 			"label": "API: dev",
 			"type": "shell",
-			"command": "uv run uvicorn app.main:app --app-dir apps/api --host 127.0.0.1 --port 8000 --reload",
+			"command": "uv run uvicorn app.main:app --app-dir apps/api --host 127.0.0.1 --port 8000 --reload --no-access-log",
 			"isBackground": true,
 			"problemMatcher": []
 		},
@@ -33,6 +33,13 @@
 			"label": "Web: production",
 			"type": "shell",
 			"command": "pnpm --filter @deliverygap/web start",
+			"isBackground": true,
+			"problemMatcher": []
+		},
+		{
+			"label": "DeliveryGap web dev server",
+			"type": "shell",
+			"command": "pnpm.cmd --filter @deliverygap/web dev --hostname 127.0.0.1 --port 3100",
 			"isBackground": true,
 			"problemMatcher": []
 		}

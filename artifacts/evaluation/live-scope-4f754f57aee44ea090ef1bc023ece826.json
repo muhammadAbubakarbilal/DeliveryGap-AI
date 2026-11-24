@@ -1,0 +1,44 @@
+{
+  "timestamp": "2026-10-27T05:40:07.403279+00:00",
+  "mode": "single bounded real-provider scope run; synthetic fixture baseline",
+  "provider": "gemini",
+  "operation_id": "532fbcb2-1d58-4e31-9884-9c52de14bcc1",
+  "status": "failed",
+  "failure": {
+    "category": "quota_exhausted",
+    "retryable": false,
+    "retry_after_seconds": null,
+    "message": "AI provider returned HTTP 429; check plan, quota and configuration",
+    "stage": "request_decomposition"
+  },
+  "provider_observations": [
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 429,
+      "usage": null,
+      "measured_cost": null,
+      "failure": {
+        "category": "quota_exhausted",
+        "retryable": false,
+        "retry_after_seconds": null,
+        "message": "AI provider returned HTTP 429; check plan, quota and configuration"
+      },
+      "elapsed_ms": 1205.5
+    }
+  ],
+  "decomposition": {
+    "segments": []
+  },
+  "stage_timings_ms": {
+    "request_decomposition": 0.0,
+    "embedding": 0.0,
+    "retrieval": 0.0,
+    "classification": 0.0,
+    "citation_validation": 0.0
+  },
+  "segment_summary": [],
+  "retrieved_candidate_ids": [],
+  "findings": [],
+  "run_outcome": null
+}

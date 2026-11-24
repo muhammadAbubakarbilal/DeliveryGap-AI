@@ -17,6 +17,16 @@ class LoginInput(Input):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
 
 
+class PasswordResetRequest(Input):
+    email: EmailStr
+
+
+class PasswordResetConfirm(Input):
+    token: str = Field(min_length=32, max_length=256)
+    password: str = Field(min_length=12, max_length=256)
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -30,6 +40,7 @@ class SessionOut(BaseModel):
     user: UserOut
     csrf_token: str
     auth_provider: str = "local"
+    portfolio_assistant_access: bool = False
 
 
 class UserCreate(Input):
@@ -43,6 +54,11 @@ class UserUpdate(Input):
     is_active: bool
 
 
+class PasswordReset(Input):
+    password: str = Field(min_length=12, max_length=256)
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=False)
+
+
 class ProjectCreate(Input):
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=4000)
@@ -50,7 +66,7 @@ class ProjectCreate(Input):
 
 class ProjectUpdate(ProjectCreate):
     revision: int = Field(ge=1)
-    status: Literal["active", "archived"] = "active"
+    status: Literal["active", "completed", "archived"] | None = None
 
 
 class ExternalAIConsentUpdate(Input):
@@ -59,6 +75,7 @@ class ExternalAIConsentUpdate(Input):
 
 class ProjectOut(BaseModel):
     id: str
+    owner_id: str = ""
     name: str
     description: str
     status: str
@@ -79,6 +96,16 @@ class ProjectPage(BaseModel):
 class MemberInput(Input):
     email: EmailStr
     role: Role
+
+
+class ProjectOwnerUpdate(Input):
+    owner_id: str
+    revision: int = Field(ge=1)
+
+
+class ProjectDelete(Input):
+    confirmation_name: str = Field(min_length=1, max_length=120)
+    revision: int = Field(ge=1)
 
 
 class MemberUpdate(Input):

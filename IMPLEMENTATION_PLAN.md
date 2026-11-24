@@ -124,7 +124,7 @@ Key refinements to the PRD schema:
 6. Canonical span offsets are half-open Unicode character offsets within stored extracted page/paragraph text, not bytes in the original PDF. Preserve canonical text separately from normalized search text and retain normalization maps. PDFs use real page numbers; DOCX/TXT/MD use ordered paragraphs/lines.
 7. Preserve artifact revisions on CSV upsert. Traceability links target requirement versions, and accepted links retain the artifact revision inspected by the reviewer. Updated artifacts can display stale evidence; acceptance does not automatically transfer to a new requirement version in B2.
 8. Append-only finding and link decision history uses expected revision checks. Concurrent changes return 409 with a refresh path, never silently overwrite decisions.
-9. Soft-archive projects for MVP. Real-data retention and deletion must be designed before real-data deployment; do not silently delete historical evidence.
+9. Keep projects active, completed/delivered, or archived with revision-checked lifecycle changes. Soft-archive and restore clients, tasks, and milestones; retain references and history. Real-data retention and physical deletion must be designed before deployment; do not silently delete historical evidence.
 
 ## 6. API contracts and frontend coverage
 

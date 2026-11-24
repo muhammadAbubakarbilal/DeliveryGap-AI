@@ -54,8 +54,15 @@ def infrastructure(database):
     settings = get_settings()
     assert settings.redis_url == "redis://redis:6379/0"
     assert settings.s3_endpoint == "http://minio:9000"
+    storage = S3Storage()
     for attempt in range(30):
         try:
+            try:
+                storage.client.head_bucket(Bucket=settings.s3_bucket)
+            except ClientError as exc:
+                if exc.response["ResponseMetadata"]["HTTPStatusCode"] != 404:
+                    raise
+                storage.client.create_bucket(Bucket=settings.s3_bucket)
             initialize()
             break
         except Exception:
@@ -65,7 +72,7 @@ def infrastructure(database):
     connection = Redis.from_url(settings.redis_url, socket_timeout=0.2, retry=Retry(NoBackoff(), 0))
     assert connection.ping()
     queue = Queue("acceptance-" + uuid4().hex, connection=connection)
-    yield queue, S3Storage()
+    yield queue, storage
     # No FLUSHDB: delete only this test's queue. The enclosing stack owns service teardown.
     queue.delete(delete_jobs=True)
     connection.close()

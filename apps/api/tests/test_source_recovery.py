@@ -48,6 +48,25 @@ def test_redis_failure_duplicate_delivery_and_revoked_actor(client, login, datab
         assert db.get(ParseJob, source["job_id"]).attempts == 1
 
 
+def test_empty_success_requires_manual_input_not_retry(
+    client, login, database, storage, monkeypatch
+):
+    source = upload(client, login)
+    monkeypatch.setattr(
+        "app.source_jobs.parse_original",
+        lambda *_: ([], "No extractable text; add a manual text version."),
+    )
+    run_parse(database, storage, source["job_id"])
+    with database() as db:
+        job = db.get(ParseJob, source["job_id"])
+        version = db.get(DocumentVersion, job.version_id)
+        assert job.status == "succeeded"
+        assert version.status == "needs_manual_input"
+        assert "manual" in version.warning
+        path = f"/api/v1/projects/{job.project_id}/versions/{version.id}/retry"
+    assert client.post(path, headers={"Idempotency-Key": "manual-is-not-retry"}).status_code == 409
+
+
 def test_expired_attempt_is_fenced_and_recovered(client, login, database, storage):
     source = upload(client, login)
     with database() as db:

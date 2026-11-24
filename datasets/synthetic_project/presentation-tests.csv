@@ -1,0 +1,2 @@
+test_id,name,result,executed_at,environment,requirement_id
+TEST-6,USD cart subtotal verification,pass,2026-10-26T09:00:00Z,Synthetic presentation,REQ-002

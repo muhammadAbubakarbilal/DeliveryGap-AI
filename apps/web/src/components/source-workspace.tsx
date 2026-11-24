@@ -1,6 +1,11 @@
 "use client";
-
+import { processingLabel } from "@/lib/workflow-language";
 import Link from "next/link";
+import { WorkflowGuide } from "./workflow-guide";
+
+
+import { Download, FileText, Plus } from "lucide-react";
+import { SourceReader } from "./source-reader";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, message, type Project } from "@/lib/api";
 import type { components } from "@/lib/api-types";
@@ -12,7 +17,12 @@ type Spans = components["schemas"]["SpanPage"];
 type Job = components["schemas"]["JobOut"];
 type Upload = components["schemas"]["UploadOut"];
 
-export function SourceWorkspace({ projectId, documentId }: { projectId: string; documentId?: string }) {
+export function SourceWorkspace({ projectId, documentId, initialVersionId, citationSpanId }: {
+  projectId: string;
+  documentId?: string;
+  initialVersionId?: string;
+  citationSpanId?: string;
+}) {
   const session = useSession();
   const [project, setProject] = useState<Project | null>(null);
   const [documents, setDocuments] = useState<Documents | null>(null);
@@ -27,11 +37,15 @@ export function SourceWorkspace({ projectId, documentId }: { projectId: string; 
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [manual, setManual] = useState(false);
+  const [showUpload, setShowUpload] = useState(false);
   const keys = useRef(new Map<string, string>());
   const pending = useRef(false);
   const xhrRef = useRef<XMLHttpRequest | null>(null);
+  const emptyPolls = useRef(0);
   const base = `/projects/${projectId}`;
-  const version = document?.versions.find(v => v.id === versionId) ?? document?.versions[0];
+  const version = document?.versions.find(v => v.id === versionId)
+    ?? document?.versions.find(v => v.id === initialVersionId)
+    ?? document?.versions[0];
   const canWrite = project?.status === "active" && (session.user.is_admin || project?.role === "lead" || project?.role === "member");
   useEffect(() => () => xhrRef.current?.abort(), []);
   useEffect(() => {
@@ -45,14 +59,23 @@ export function SourceWorkspace({ projectId, documentId }: { projectId: string; 
         let active = false;
         if (documentId) {
           const d = await api<Document>(`${base}/documents/${documentId}`, { signal: controller.signal });
-          const selected = d.versions.find(v => v.id === versionId) ?? d.versions[0];
+          const selected = d.versions.find(v => v.id === versionId)
+            ?? d.versions.find(v => v.id === initialVersionId)
+            ?? d.versions[0];
           const [s, j] = await Promise.all([
             api<Spans>(`${base}/versions/${selected.id}/spans?page=${page}`, { signal: controller.signal }),
             api<Job>(`${base}/versions/${selected.id}/job`, { signal: controller.signal }),
           ]);
           if (controller.signal.aborted) return;
           setDocument(d); setSpans(s); setJob(j);
-          active = ["queued", "running"].includes(j.status);
+          // Parsing can finish between the document and job reads; refresh stale source data too.
+          active = ["queued", "processing"].includes(selected.status) || ["queued", "running"].includes(j.status);
+          if (!active && selected.status === "ready" && s.total === 0 && emptyPolls.current < 5) {
+            emptyPolls.current += 1;
+            active = true;
+          } else if (s.total > 0) {
+            emptyPolls.current = 0;
+          }
         } else {
           const d = await api<Documents>(`${base}/documents?page=${page}`, { signal: controller.signal });
           if (controller.signal.aborted) return;
@@ -66,7 +89,11 @@ export function SourceWorkspace({ projectId, documentId }: { projectId: string; 
     }
     void load();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [base, documentId, page, reload, versionId]);
+  }, [base, documentId, initialVersionId, page, reload, versionId]);
+  useEffect(() => {
+    if (!citationSpanId || !spans?.items.some(span => span.id === citationSpanId)) return;
+    window.document.getElementById(`span-${citationSpanId}`)?.scrollIntoView({ block: "start" });
+  }, [citationSpanId, spans]);
 
   function keyFor(body: string) {
     const key = keys.current.get(body) ?? crypto.randomUUID();
@@ -117,7 +144,7 @@ export function SourceWorkspace({ projectId, documentId }: { projectId: string; 
           xhr.send(file);
         });
       }
-      keys.current.clear(); element.reset();
+      keys.current.clear(); element.reset(); setShowUpload(false);
       setNotice(result.duplicate ? "Uploaded. Identical content already exists in this project; the new version is preserved." : "Uploaded privately. Parsing is queued.");
       setVersionId(result.version_id); setPage(1); setSpans(null); setReload(n => n + 1);
     } catch (e) { setError(message(e)); }
@@ -133,13 +160,13 @@ export function SourceWorkspace({ projectId, documentId }: { projectId: string; 
     finally { pending.current = false; setBusy(false); }
   }
   return <>
-    <Link className="back-link" href={documentId ? `${base}/documents` : base}>{documentId ? "All documents" : "Back to project"}</Link>
-    <div className="page-heading"><div><div className="eyebrow">PROJECT SOURCES</div><h1>{document?.title ?? "Documents"}</h1><p>Private originals and traceable source text. Parsing does not extract or approve requirements.</p></div></div>
+    <div className="page-heading"><div><div className="eyebrow">PROJECT SOURCES</div><h1>{document?.title ?? "Documents"}</h1><p>Keep the project brief, agreed scope, and later client requests here. Upload a brief or paste its text. After processing, open the source to check its contents, then continue to Requirements.</p></div></div>
     {error && <div className="alert" role="alert">{error} <button onClick={() => { setError(""); setReload(n => n + 1); }}>Refresh</button></div>}
     {notice && <div className="success" role="status">{notice}</div>}
     {!project && !error && <p role="status">Loading sources…</p>}
     {project && !canWrite && <p className="subtle">You can view and download sources. Uploading requires an active project and contributor access.</p>}
-    {canWrite && <section className="panel source-upload"><h2>{documentId ? "Add a new version" : "Add a document"}</h2>
+    {canWrite && documentId && <button className="source-version-toggle" disabled={busy} aria-expanded={showUpload} aria-controls="source-upload-form" onClick={() => setShowUpload(value => !value)}><Plus size={16} aria-hidden="true" />{showUpload ? "Close version upload" : "Add a new version"}</button>}
+    {canWrite && (!documentId || showUpload) && <section id="source-upload-form" className="panel source-upload"><h2>{documentId ? "Add a new version" : "Add a document"}</h2>
       <p className="subtle">PDF, DOCX, UTF-8 TXT or Markdown · up to 10 MB. Originals are never replaced.</p>
       <label className="source-toggle"><input type="checkbox" checked={manual} disabled={busy} onChange={e => setManual(e.target.checked)} /> Enter manual text instead</label>
       <form onSubmit={submit}><fieldset disabled={busy}><div className="form-grid">
@@ -149,17 +176,21 @@ export function SourceWorkspace({ projectId, documentId }: { projectId: string; 
       <button className="primary" type="submit">{busy ? "Uploading…" : manual ? "Save manual source" : "Upload source"}</button></fieldset></form>
       {busy && <div role="status"><progress max={100} value={progress} aria-label="Upload progress" /> {progress}% transferred; waiting for confirmation.</div>}
     </section>}
-    {!documentId && documents && <section className="panel"><h2>Document library</h2>{documents.items.length === 0 ? <p className="subtle">No documents yet. Add a source to begin.</p> : <ul className="source-list">{documents.items.map(d => <li key={d.id}><Link href={`${base}/documents/${d.id}`}>{d.title}</Link><span>{d.kind.replaceAll("_", " ")} · Version {d.versions[0].version_number} · {d.versions[0].status.replaceAll("_", " ")}</span></li>)}</ul>}
+    {!documentId && <WorkflowGuide title="Start with the agreement" prerequisite="Use a text-based PDF, DOCX, TXT, or Markdown file, or paste text. Scanned images need a text version." href={`${base}/requirements`} action="Continue to requirements">Upload scope first. Open the saved document and check that its text is readable. Then turn that text into requirements. Label later requests as change requests so their purpose is clear.</WorkflowGuide>}
+    {!documentId && documents && <section className="panel"><h2>Document library</h2>{documents.items.length === 0 ? <p className="subtle">No documents yet. Add a source to begin.</p> : <ul className="source-list">{documents.items.map(d => <li key={d.id}><Link href={`${base}/documents/${d.id}`}>{d.title}</Link><span>{d.kind.replaceAll("_", " ")} · Version {d.versions[0].version_number} · {processingLabel(d.versions[0].status)}</span></li>)}</ul>}
       <div className="pagination"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous</button><span>Page {page}</span><button disabled={page * 25 >= documents.total} onClick={() => setPage(p => p + 1)}>Next</button></div>
     </section>}
-    {document && version && <section className="panel"><div className="section-heading"><h2>Source viewer</h2><label>Version<select value={version.id} onChange={e => { setVersionId(e.target.value); setPage(1); setSpans(null); }}>{document.versions.map(v => <option key={v.id} value={v.id}>{v.version_number} · {v.filename}{v.is_manual ? " · Manually authored" : ""}</option>)}</select></label></div>
-      <p className="subtle">{version.status.replaceAll("_", " ")} · {version.byte_size} bytes{version.is_manual && " · Manually authored source"}</p>
-      <a className="back-link" href={`/api/v1${base}/versions/${version.id}/download`}>Download original</a>
-      {version.warning && <p className="alert" role="status">{version.warning}</p>}
+    {document && version && <section className="panel document-reader" id="document-reader" aria-labelledby="source-viewer-heading">
+      <div className="document-reader-header">
+        <div className="document-reader-title"><span className="document-file-icon"><FileText size={25} aria-hidden="true" /></span><div><span className="eyebrow">DOCUMENT WORKSPACE</span><h2 id="source-viewer-heading">Source viewer</h2><p>{version.filename}</p></div></div>
+        <a className="reader-download" href={`/api/v1${base}/versions/${version.id}/download`}><Download size={16} aria-hidden="true" />Download original</a>
+      </div>
+      <div className="document-reader-meta"><span className={`badge ${version.status === "ready" ? "green" : ""}`}>{processingLabel(version.status)}</span><span>{version.byte_size >= 1048576 ? (version.byte_size / 1048576).toFixed(1) + " MB" : version.byte_size >= 1024 ? (version.byte_size / 1024).toFixed(1) + " KB" : version.byte_size + " bytes"}</span>{version.is_manual && <span>Manually authored</span>}<label>Version<select value={version.id} onChange={e => { setVersionId(e.target.value); setPage(1); setSpans(null); }}>{document.versions.map(v => <option key={v.id} value={v.id}>{v.version_number} / {v.filename}{v.is_manual ? " / Manually authored" : ""}</option>)}</select></label></div>
+      {version.warning && <p className="reader-extraction-note" role="status">{version.warning}</p>}
       {job?.error && <p className="alert" role="status">{job.error}</p>}
       {job?.status === "failed" && canWrite && <button disabled={busy} onClick={retry}>Retry parsing</button>}
       {["queued", "processing"].includes(version.status) && <p role="status">Parsing is {version.status}. This page updates automatically.</p>}
-      {spans?.items.map(span => <article className="source-span" id={`span-${span.id}`} key={span.id}><h3><a href={`#span-${span.id}`}>{span.locator}</a></h3><small>Characters {span.char_start}–{span.char_end} within this source location</small><pre>{span.text || "No text at this location."}</pre></article>)}
+      <SourceReader key={version.id} spans={spans?.items ?? []} total={spans?.total ?? 0} loading={!spans} status={version.status} />
       {spans && spans.total > 25 && <div className="pagination"><button disabled={page === 1} onClick={() => { setSpans(null); setPage(p => p - 1); }}>Previous locations</button><span>Page {page}</span><button disabled={page * 25 >= spans.total} onClick={() => { setSpans(null); setPage(p => p + 1); }}>Next locations</button></div>}
       {job && <details><summary>Processing attempts ({job.attempts.length})</summary><ul>{job.attempts.map(a => <li key={a.number}>Attempt {a.number}: {a.status}</li>)}</ul></details>}
     </section>}

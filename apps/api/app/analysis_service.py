@@ -94,23 +94,11 @@ def create_analysis(
         )
     db.add_all(findings)
     db.flush()
-    result = AnalysisOut(
-        id=run.id,
-        baseline_id=run.baseline_id,
-        status=run.status,
-        created_at=run.created_at,
-        findings=[FindingOut.model_validate(f) for f in findings],
-    )
+    result = run_output(db, run)
     remember(db, auth, project_id, "analysis.fixture", idempotency_key, body, result)
     audit(db, auth.user, "analysis.created", run.id, project_id, baseline_id=baseline.id)
     db.commit()
-    return AnalysisOut(
-        id=run.id,
-        baseline_id=run.baseline_id,
-        status=run.status,
-        created_at=run.created_at,
-        findings=[FindingOut.model_validate(f) for f in findings],
-    )
+    return result
 
 
 def decide(
@@ -160,9 +148,9 @@ def run_output(db: Session, run: AnalysisRun) -> AnalysisOut:
             if run.provider == "fixture"
             else "Hybrid BM25 and vector retrieval. Scores are not confidence values; "
             "quality is unmeasured until human-reviewed held-out evaluation."
-            if run.provider == "neon-hybrid"
+            if run.provider in {"neon-hybrid", "gemini-hybrid"}
             else "Lexical retrieval proposals require human review. Model quality is unmeasured."
-            if run.provider == "neon-lexical"
+            if run.provider in {"neon-lexical", "gemini-lexical"}
             else "Legacy heuristic result. This result was not produced by a grounded AI pipeline."
         ),
         id=run.id,
@@ -249,6 +237,7 @@ def create_manual(
             summary=body.summary,
             requirement_version_id=body.requirement_version_id,
             evidence_quote=body.evidence_quote,
+            input_quote=body.input_text[:20000],
         )
     )
     db.flush()

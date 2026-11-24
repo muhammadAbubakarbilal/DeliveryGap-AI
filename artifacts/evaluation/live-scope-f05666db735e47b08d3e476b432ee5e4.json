@@ -1,0 +1,74 @@
+{
+  "timestamp": "2026-10-28T09:09:03.818013+00:00",
+  "mode": "single bounded real-provider scope run; synthetic fixture baseline",
+  "provider": "gemini",
+  "operation_id": "881693ad-af3b-433a-ac40-256809c082c1",
+  "status": "failed",
+  "failure": {
+    "category": "temporarily_unavailable",
+    "retryable": true,
+    "retry_after_seconds": null,
+    "message": "AI provider returned HTTP 503; check plan, quota and configuration",
+    "stage": "request_decomposition"
+  },
+  "provider_observations": [
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 503,
+      "usage": null,
+      "measured_cost": null,
+      "failure": {
+        "category": "temporarily_unavailable",
+        "retryable": true,
+        "retry_after_seconds": null,
+        "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+      },
+      "elapsed_ms": 833.137,
+      "retry_delay_seconds": 1.2343666075478685
+    },
+    {
+      "attempt": 2,
+      "model": "gemini-2.5-flash",
+      "status": 503,
+      "usage": null,
+      "measured_cost": null,
+      "failure": {
+        "category": "temporarily_unavailable",
+        "retryable": true,
+        "retry_after_seconds": null,
+        "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+      },
+      "elapsed_ms": 935.147,
+      "retry_delay_seconds": 2.340983578119243
+    },
+    {
+      "attempt": 3,
+      "model": "gemini-2.5-flash",
+      "status": 503,
+      "usage": null,
+      "measured_cost": null,
+      "failure": {
+        "category": "temporarily_unavailable",
+        "retryable": true,
+        "retry_after_seconds": null,
+        "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+      },
+      "elapsed_ms": 970.641
+    }
+  ],
+  "decomposition": {
+    "segments": []
+  },
+  "stage_timings_ms": {
+    "request_decomposition": 0.0,
+    "embedding": 0.0,
+    "retrieval": 0.0,
+    "classification": 0.0,
+    "citation_validation": 0.0
+  },
+  "segment_summary": [],
+  "retrieved_candidate_ids": [],
+  "findings": [],
+  "run_outcome": null
+}

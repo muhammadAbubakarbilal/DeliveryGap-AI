@@ -87,6 +87,32 @@ def test_manual_text_with_no_selectable_source_is_explicitly_supported(
     assert version["status"] == "ready"
 
 
+@pytest.mark.parametrize("corrupt", [b"Changed original", b"short"])
+def test_download_rejects_corrupted_original_without_changing_history(
+    client, login, database, storage, corrupt
+):
+    login()
+    project = create_project(client)
+    original = b"Correct original"
+    uploaded = client.post(
+        source_path(project["id"]) + "?filename=scope.txt&title=Scope",
+        content=original,
+        headers={"Idempotency-Key": str(uuid4()), "content-type": "text/plain"},
+    ).json()
+    run_parse(database, storage, uploaded["job_id"])
+    path = f"/api/v1/projects/{project['id']}/versions/{uploaded['version_id']}"
+    before = client.get(path + "/spans").json()
+    key = next(iter(storage.objects))
+    storage.objects[key] = corrupt
+    response = client.get(path + "/download")
+    assert response.status_code == 503
+    assert "integrity" in response.json()["error"]["message"]
+    assert corrupt.decode() not in response.text
+    assert client.get(path + "/spans").json() == before
+    storage.objects[key] = original
+    assert client.get(path + "/download").content == original
+
+
 def test_rejects_oversize_and_malformed_sources_without_storage_write(client, login, storage):
     login()
     project = create_project(client)

@@ -1,0 +1,135 @@
+{
+  "timestamp": "2026-11-16T19:32:05.511792+00:00",
+  "mode": "single bounded real-provider scope run; synthetic fixture baseline",
+  "provider": "gemini",
+  "operation_id": "032a2305-08fb-4995-8861-243dfb5fb411",
+  "status": "succeeded",
+  "failure": null,
+  "provider_observations": [
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 200,
+      "usage": {
+        "promptTokenCount": 157,
+        "candidatesTokenCount": 27,
+        "totalTokenCount": 409,
+        "thoughtsTokenCount": 225
+      },
+      "measured_cost": null,
+      "elapsed_ms": 2219.574,
+      "max_output_tokens": 4000,
+      "finish_reason": "STOP"
+    },
+    {
+      "attempt": 1,
+      "model": "gemini-embedding-001",
+      "status": 200,
+      "usage": null,
+      "measured_cost": null,
+      "elapsed_ms": 1280.014
+    },
+    {
+      "attempt": 1,
+      "model": "gemini-2.5-flash",
+      "status": 200,
+      "usage": {
+        "promptTokenCount": 339,
+        "candidatesTokenCount": 98,
+        "totalTokenCount": 810,
+        "thoughtsTokenCount": 373
+      },
+      "measured_cost": null,
+      "elapsed_ms": 2999.867,
+      "max_output_tokens": 4000,
+      "finish_reason": "STOP"
+    }
+  ],
+  "decomposition": {
+    "segments": [
+      {
+        "request_index": 0,
+        "start": 0,
+        "submitted_end": 25,
+        "validated_end": 25,
+        "quote_length": 25,
+        "unique_exact_quote": true,
+        "end_corrected": false
+      }
+    ]
+  },
+  "stage_timings_ms": {
+    "request_decomposition": 6725.46,
+    "embedding": 5048.462,
+    "retrieval": 811.447,
+    "classification": 5146.292,
+    "citation_validation": 0.038
+  },
+  "segment_summary": [
+    {
+      "request_index": 0,
+      "status": "completed",
+      "candidate_count": 1,
+      "classification": "CONFLICT",
+      "citation_valid": true,
+      "validation": null
+    }
+  ],
+  "retrieved_candidate_ids": [
+    "aec2f7dd-1530-4218-9c0c-3feec926f327"
+  ],
+  "findings": [
+    {
+      "id": "a2f5f923-a236-4ada-aecd-113b3567171e",
+      "revision": 1,
+      "classification": "CONFLICT",
+      "requirement_version_id": "aec2f7dd-1530-4218-9c0c-3feec926f327",
+      "citation_valid": true,
+      "review_status": "pending",
+      "has_exact_input_quote": true,
+      "has_exact_evidence_quote": true
+    }
+  ],
+  "run_outcome": "completed",
+  "human_finding_approval": {
+    "decision": "confirmed",
+    "review_status": "confirmed",
+    "revision": 2
+  },
+  "recovery": {
+    "status": "succeeded",
+    "inference": "ai_generated",
+    "provider": "gemini",
+    "model": "gemini-2.5-flash",
+    "provider_observations": [
+      {
+        "attempt": 1,
+        "model": "gemini-2.5-flash",
+        "status": 200,
+        "usage": {
+          "promptTokenCount": 334,
+          "candidatesTokenCount": 792,
+          "totalTokenCount": 2582,
+          "thoughtsTokenCount": 1456
+        },
+        "measured_cost": null,
+        "elapsed_ms": 10541.563,
+        "max_output_tokens": 4000,
+        "finish_reason": "STOP"
+      }
+    ],
+    "warning": null,
+    "generation_status": "completed",
+    "provenance": "ai_generated",
+    "corrective_action_count": 1,
+    "suggested_task_count": 2,
+    "clarification_question_count": 3,
+    "draft_client_update_present": true,
+    "missing_information_count": 3,
+    "approval_status": "draft",
+    "execute_before_approval_status": 409,
+    "human_approval": "approved",
+    "execution_count": 2,
+    "post_approval_execute_status": 200
+  }
+}

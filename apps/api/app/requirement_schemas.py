@@ -9,6 +9,8 @@ class RequirementCreate(BaseModel):
     code: str | None = Field(default=None, pattern=r"^REQ-[0-9]{3,}$")
     title: str = Field(min_length=1, max_length=200)
     content: str = Field(min_length=1, max_length=10_000)
+    kind: Literal["functional", "non_functional"] = "functional"
+    acceptance_criteria: str = Field(default="", max_length=1000)
     source_version_id: str | None = None
     source_span_id: str | None = None
     source_quote: str | None = Field(default=None, max_length=20_000)
@@ -25,10 +27,13 @@ class RequirementVersionOut(BaseModel):
     version_number: int
     title: str
     content: str
+    kind: Literal["functional", "non_functional"] = "functional"
+    acceptance_criteria: str = ""
     status: str = "active"
     source_version_id: str | None
     source_span_id: str | None
     source_quote: str | None
+    source_document_id: str | None = None
     created_at: datetime
 
 

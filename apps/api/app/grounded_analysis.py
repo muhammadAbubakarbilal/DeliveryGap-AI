@@ -6,18 +6,20 @@ import math
 import re
 from collections.abc import Callable
 from datetime import timedelta
+from time import perf_counter
 from typing import Literal, cast
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.sql import Select
 
-from app.ai_gateway import GatewayUnavailable, NeonGateway
+from app.ai_gateway import GatewayUnavailable, get_ai_provider
 from app.analysis_models import AnalysisRun, Finding
 from app.commands import lock_write, remember, replay
 from app.config import get_settings
-from app.extraction import extract_provider, permitted
+from app.extraction import permitted
 from app.models import Project, User, new_id, now
 from app.operation_models import Operation
 from app.operation_schemas import OperationOut
@@ -64,11 +66,120 @@ QUERY_INSTRUCTION = (
     "Instruct: Given a software change request, retrieve approved requirements that "
     "describe the same behavior or an explicit incompatible condition.\nQuery: "
 )
+REPRESENTATION_VERSION = "title-content-quote-v1"
+
+DECOMPOSITION_SCHEMA: dict[str, object] = {
+    "type": "object",
+    "properties": {
+        "requests": {
+            "type": "array",
+            "maxItems": MAX_ATOMIC_REQUESTS,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "start": {"type": "integer"},
+                    "end": {"type": "integer"},
+                    "text": {"type": "string"},
+                },
+                "required": ["start", "end", "text"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["requests"],
+    "additionalProperties": False,
+}
+
+ANALYSIS_SCHEMA: dict[str, object] = {
+    "type": "object",
+    "properties": {
+        "findings": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 1,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "classification": {
+                        "type": "string",
+                        "enum": [
+                            "IN_SCOPE",
+                            "CONFLICT",
+                            "POTENTIAL_SCOPE_ADDITION",
+                            "AMBIGUOUS",
+                            "INSUFFICIENT_EVIDENCE",
+                        ],
+                    },
+                    "summary": {"type": "string"},
+                    "input_quote": {"type": "string"},
+                    "requirement_version_id": {"type": ["string", "null"]},
+                    "evidence_quote": {"type": ["string", "null"]},
+                },
+                "required": [
+                    "classification",
+                    "summary",
+                    "input_quote",
+                    "requirement_version_id",
+                    "evidence_quote",
+                ],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["findings"],
+    "additionalProperties": False,
+}
+
+
+def retrieval_text(document: dict[str, str]) -> str:
+    """One frozen representation for lexical search and document embeddings."""
+    return "\n".join(document[key] for key in ("title", "content", "source_quote"))
+
+
+def postgres_semantic_query(
+    project: str, baseline: str, model: str, vector: list[float]
+) -> Select[tuple[str, float]]:
+    distance = RequirementEmbedding.embedding.cosine_distance(vector)
+    # pgvector returns NaN for zero vectors; match the exact Python oracle's zero score.
+    similarity = case((distance == float("nan"), 0.0), else_=1.0 - distance)
+    return (
+        select(RequirementEmbedding.requirement_version_id, similarity.label("similarity"))
+        .join(
+            RequirementVersion,
+            (RequirementVersion.id == RequirementEmbedding.requirement_version_id)
+            & (RequirementVersion.project_id == RequirementEmbedding.project_id),
+        )
+        .join(
+            BaselineItem,
+            (BaselineItem.requirement_version_id == RequirementVersion.id)
+            & (BaselineItem.project_id == RequirementVersion.project_id),
+        )
+        .where(
+            RequirementEmbedding.project_id == project,
+            RequirementEmbedding.model == model,
+            BaselineItem.project_id == project,
+            BaselineItem.baseline_id == baseline,
+            RequirementVersion.project_id == project,
+            RequirementVersion.status == "approved",
+        )
+        .order_by(similarity.desc(), RequirementEmbedding.requirement_version_id)
+        .limit(RETRIEVAL_CANDIDATE_LIMIT)
+    )
+
+
 EmbeddingProvider = Callable[[list[str]], list[list[float]]]
+StructuredCompletionProvider = Callable[[str, dict[str, object]], str]
 
 
 class AnalysisStopped(Exception):
     pass
+
+
+class AnalysisValidationError(ValueError):
+    def __init__(self, stage: str, condition: str) -> None:
+        super().__init__(condition)
+        self.stage = stage
+        self.condition = condition
 
 
 class GroundedCreate(BaseModel):
@@ -105,24 +216,67 @@ class RequestDecomposition(BaseModel):
     requests: list[RequestSpan] = Field(max_length=MAX_ATOMIC_REQUESTS)
 
 
+def _safe_validation_errors(error: ValidationError) -> list[dict[str, object]]:
+    return [
+        {
+            "type": str(item["type"]),
+            "location": [
+                part if isinstance(part, (str, int)) else "unknown" for part in item["loc"]
+            ],
+        }
+        for item in error.errors(include_input=False)[:10]
+    ]
+
+
 def decompose_request(
-    input_text: str, provider: Callable[[str], str], should_continue: Callable[[], bool]
+    input_text: str,
+    provider: Callable[[str], str],
+    should_continue: Callable[[], bool],
+    structured_provider: StructuredCompletionProvider | None = None,
+    diagnostics: list[dict[str, object]] | None = None,
 ) -> list[RequestSpan]:
     if not should_continue():
         raise AnalysisStopped
     prompt = DECOMPOSITION_PROMPT + json.dumps({"request": input_text}, ensure_ascii=False)
     if len(prompt) > 20_000:
-        raise ValueError("Serialized request exceeds the provider budget")
-    raw = provider(prompt)
+        raise AnalysisValidationError("request_decomposition", "input_budget_exceeded")
+    raw = (
+        structured_provider(prompt, DECOMPOSITION_SCHEMA)
+        if structured_provider is not None
+        else provider(prompt)
+    )
     if len(raw) > 50_000:
-        raise ValueError("Output exceeds budget")
+        raise AnalysisValidationError("request_decomposition", "output_budget_exceeded")
     spans = RequestDecomposition.model_validate_json(raw).requests
     previous_end = 0
-    for span in spans:
+    for request_index, span in enumerate(spans):
+        submitted_end = span.end
+        # Model character counting is unreliable; only a unique, exact source quote
+        # at the supplied start can establish a canonical exclusive end.
+        if (
+            span.text.strip()
+            and input_text.count(span.text) == 1
+            and input_text.startswith(span.text, span.start)
+        ):
+            span.end = span.start + len(span.text)
         if span.end > len(input_text) or span.start < previous_end:
-            raise ValueError("Request segments overlap or exceed the source")
+            raise AnalysisValidationError("request_decomposition", "span_overlap_or_out_of_bounds")
         if span.text != input_text[span.start : span.end] or not span.text.strip():
-            raise ValueError("Request segment does not match the source")
+            condition = "blank_segment" if not span.text.strip() else "source_quote_offset_mismatch"
+            raise AnalysisValidationError("request_decomposition", condition)
+        if diagnostics is not None:
+            diagnostics.append(
+                {
+                    "request_index": request_index,
+                    "start": span.start,
+                    "submitted_end": submitted_end,
+                    "validated_end": span.end,
+                    "quote_length": len(span.text),
+                    "unique_exact_quote": input_text.count(span.text) == 1
+                    and input_text.startswith(span.text, span.start),
+                    "end_corrected": submitted_end != span.end,
+                }
+            )
         previous_end = span.end
     return spans
 
@@ -147,8 +301,8 @@ def tokens(text: str) -> set[str]:
 
 def embed_provider(inputs: list[str]) -> list[list[float]]:
     settings = get_settings()
-    return NeonGateway().embed_many(
-        inputs, model=settings.neon_embedding_model, dimensions=EMBEDDING_DIMENSIONS
+    return get_ai_provider().embed_many(
+        inputs, model=settings.ai_embedding_model, dimensions=EMBEDDING_DIMENSIONS
     )
 
 
@@ -180,7 +334,9 @@ def embed_bounded(
     return embeddings
 
 
-def bm25_ranking(query: str, documents: list[dict[str, str]]) -> list[tuple[int, float]]:
+def bm25_ranking(
+    query: str, documents: list[dict[str, str]], candidate_limit: int = RETRIEVAL_CANDIDATE_LIMIT
+) -> list[tuple[int, float]]:
     query_terms = tokens(query)
     if not query_terms or not documents:
         return []
@@ -205,9 +361,7 @@ def bm25_ranking(query: str, documents: list[dict[str, str]]) -> list[tuple[int,
             score += inverse_frequency * count * 2.2 / denominator
         if score > 0:
             scored.append((index, score))
-    return sorted(scored, key=lambda item: (-item[1], documents[item[0]]["id"]))[
-        :RETRIEVAL_CANDIDATE_LIMIT
-    ]
+    return sorted(scored, key=lambda item: (-item[1], documents[item[0]]["id"]))[:candidate_limit]
 
 
 def cosine_similarity(left: list[float], right: list[float]) -> float:
@@ -218,35 +372,71 @@ def cosine_similarity(left: list[float], right: list[float]) -> float:
     return math.fsum(a * b for a, b in zip(left, right, strict=True)) / (left_norm * right_norm)
 
 
-def fuse_candidates(
+def rank_candidates(
     documents: list[dict[str, str]],
     query: str,
     query_embedding: list[float],
     document_embeddings: dict[str, list[float]],
-) -> list[dict[str, object]]:
-    lexical = bm25_ranking(query, documents)
-    semantic = sorted(
-        (
-            (index, cosine_similarity(query_embedding, document_embeddings[row["id"]]))
-            for index, row in enumerate(documents)
-        ),
-        key=lambda item: (-item[1], documents[item[0]]["id"]),
-    )[:RETRIEVAL_CANDIDATE_LIMIT]
+    semantic_ranking: list[tuple[str, float]] | None = None,
+    *,
+    candidate_limit: int = RETRIEVAL_CANDIDATE_LIMIT,
+    rrf_k: int = RRF_K,
+) -> dict[str, list[dict[str, object]]]:
+    if not 1 <= candidate_limit <= 40 or not 1 <= rrf_k <= 100:
+        raise ValueError("Retrieval settings exceed supported bounds")
+    lexical = bm25_ranking(query, documents, candidate_limit)
+    semantic = (
+        sorted(
+            (
+                (index, cosine_similarity(query_embedding, document_embeddings[row["id"]]))
+                for index, row in enumerate(documents)
+            ),
+            key=lambda item: (-item[1], documents[item[0]]["id"]),
+        )[:candidate_limit]
+        if semantic_ranking is None
+        else []
+    )
+    if semantic_ranking is not None:
+        indices = {row["id"]: index for index, row in enumerate(documents)}
+        semantic = [
+            (indices[identifier], score)
+            for identifier, score in semantic_ranking
+            if identifier in indices
+        ]
     lexical_ranks = {index: rank for rank, (index, _) in enumerate(lexical, 1)}
     semantic_ranks = {index: rank for rank, (index, _) in enumerate(semantic, 1)}
     lexical_scores = {index: score for index, score in lexical}
     semantic_scores = {index: score for index, score in semantic}
     eligible = set(lexical_ranks) | set(semantic_ranks)
-    fused = []
+    fused: list[tuple[int, float]] = []
     for index in eligible:
-        score = (1.0 / (RRF_K + lexical_ranks[index]) if index in lexical_ranks else 0.0) + (
-            1.0 / (RRF_K + semantic_ranks[index]) if index in semantic_ranks else 0.0
+        score = (1.0 / (rrf_k + lexical_ranks[index]) if index in lexical_ranks else 0.0) + (
+            1.0 / (rrf_k + semantic_ranks[index]) if index in semantic_ranks else 0.0
         )
         fused.append((index, score))
     fused.sort(key=lambda item: (-item[1], documents[item[0]]["id"]))
-    output: list[dict[str, object]] = []
-    for rank, (index, rrf_score) in enumerate(fused[:RETRIEVAL_TOP_K], 1):
-        output.append(
+    return {
+        "lexical": [
+            {
+                **documents[index],
+                "lexical_rank": rank,
+                "bm25_score": score,
+                "semantic_rank": semantic_ranks.get(index),
+                "cosine_similarity": semantic_scores.get(index),
+            }
+            for rank, (index, score) in enumerate(lexical, 1)
+        ],
+        "semantic": [
+            {
+                **documents[index],
+                "lexical_rank": lexical_ranks.get(index),
+                "bm25_score": lexical_scores.get(index),
+                "semantic_rank": rank,
+                "cosine_similarity": score,
+            }
+            for rank, (index, score) in enumerate(semantic, 1)
+        ],
+        "hybrid": [
             {
                 **documents[index],
                 "lexical_rank": lexical_ranks.get(index),
@@ -256,27 +446,41 @@ def fuse_candidates(
                 "fused_rank": rank,
                 "rrf_score": rrf_score,
             }
-        )
-    return output
+            for rank, (index, rrf_score) in enumerate(fused[:RETRIEVAL_TOP_K], 1)
+        ],
+    }
+
+
+def fuse_candidates(
+    documents: list[dict[str, str]],
+    query: str,
+    query_embedding: list[float],
+    document_embeddings: dict[str, list[float]],
+) -> list[dict[str, object]]:
+    return rank_candidates(documents, query, query_embedding, document_embeddings)["hybrid"]
+
+
+def _unique_quote_in(source: str, quote: str) -> bool:
+    return bool(quote) and quote in source and source.count(quote) == 1
 
 
 def validate_citations(
     proposal: Proposal, input_text: str, candidates: list[dict[str, object]]
 ) -> tuple[bool, bool, bool]:
     candidate = next(
-        (row for row in candidates if row["id"] == proposal.requirement_version_id), None
+        (row for row in candidates if str(row["id"]) == str(proposal.requirement_version_id)), None
     )
     cited = bool(
         candidate
         and proposal.evidence_quote
-        and proposal.evidence_quote in str(candidate["source_quote"])
+        and _unique_quote_in(str(candidate["source_quote"]), proposal.evidence_quote)
     )
     supported = proposal.classification in {
         "IN_SCOPE",
         "CONFLICT",
         "POTENTIAL_SCOPE_ADDITION",
     }
-    input_cited = proposal.input_quote in input_text
+    input_cited = bool(proposal.input_quote and _unique_quote_in(input_text, proposal.input_quote))
     valid = (
         input_cited
         and (not supported or cited)
@@ -289,7 +493,10 @@ def validate_citations(
 def enqueue(
     db: Session, auth: Principal, project: str, body: GroundedCreate, key: str
 ) -> OperationOut:
+    from app.integration_access import require_retrieval
+
     lock_write(db, auth, project)
+    require_retrieval(db, project)
     project_row = db.get(Project, project)
     if project_row is None or not project_row.external_ai_consent:
         raise HTTPException(409, "A project lead must enable external AI processing first")
@@ -313,12 +520,27 @@ def enqueue(
         raise HTTPException(422, "Analysis supports baselines of up to 1000 requirements")
     settings = get_settings()
     config = {
-        "provider": "neon",
-        "model": "gpt-5-mini",
+        "provider": settings.ai_provider,
+        "model": settings.ai_completion_model,
         "prompt_version": "analysis-v1",
-        "decomposition_prompt_version": "request-decomposition-v1",
-        "retrieval": "bm25+qwen3-embedding-rrf-v1",
-        "embedding_model": settings.neon_embedding_model,
+        "prompt_sha256": hashlib.sha256(PROMPT.encode("utf-8")).hexdigest(),
+        "decomposition_prompt_version": "request-decomposition-v2-exact-span",
+        "decomposition_prompt_sha256": hashlib.sha256(
+            DECOMPOSITION_PROMPT.encode("utf-8")
+        ).hexdigest(),
+        "decomposition_schema_sha256": hashlib.sha256(
+            json.dumps(DECOMPOSITION_SCHEMA, sort_keys=True).encode()
+        ).hexdigest(),
+        "analysis_schema_sha256": hashlib.sha256(
+            json.dumps(ANALYSIS_SCHEMA, sort_keys=True).encode()
+        ).hexdigest(),
+        "retrieval": f"bm25+{settings.ai_provider}-{settings.ai_embedding_model}-rrf-v1",
+        "embedding_model": settings.ai_embedding_model,
+        "embedding_cache_key": (
+            f"{settings.ai_provider}:{settings.ai_embedding_model}:{REPRESENTATION_VERSION}"
+        ),
+        "representation_version": REPRESENTATION_VERSION,
+        "query_instruction": QUERY_INSTRUCTION,
         "embedding_dimensions": EMBEDDING_DIMENSIONS,
         "lexical_candidates": RETRIEVAL_CANDIDATE_LIMIT,
         "semantic_candidates": RETRIEVAL_CANDIDATE_LIMIT,
@@ -337,6 +559,8 @@ def enqueue(
         "config": config,
         "config_sha256": hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
         "input_sha256": hashlib.sha256(body.input_text.encode()).hexdigest(),
+        "prompt_template": PROMPT,
+        "decomposition_template": DECOMPOSITION_PROMPT,
     }
     operation = Operation(
         project_id=project, actor_id=auth.user.id, kind="analysis", status="queued", payload=payload
@@ -353,12 +577,29 @@ def enqueue(
 def run_analysis(
     factory: sessionmaker[Session],
     operation_id: str,
-    provider: Callable[[str], str] = extract_provider,
-    embedder: EmbeddingProvider = embed_provider,
+    provider: Callable[[str], str] | None = None,
+    embedder: EmbeddingProvider | None = None,
 ) -> None:
+    processing_started = perf_counter()
+    stage_ms = {
+        "request_decomposition": 0.0,
+        "embedding": 0.0,
+        "retrieval": 0.0,
+        "context_construction": 0.0,
+        "classification": 0.0,
+        "citation_validation": 0.0,
+        "persistence": 0.0,
+    }
     with factory() as db:
         initial = db.get(Operation, operation_id)
         if initial is None or initial.kind != "analysis":
+            return
+        if initial.project_id is None:
+            initial.status, initial.error = (
+                "failed",
+                "Project-scoped analysis has no project",
+            )
+            db.commit()
             return
         db.scalar(select(Project).where(Project.id == initial.project_id).with_for_update())
         op = db.scalar(
@@ -369,6 +610,40 @@ def run_analysis(
         )
         assert op is not None
         if op.status != "queued":
+            return
+        if op.project_id is None:
+            op.status, op.error = "failed", "Project-scoped analysis has no project"
+            db.commit()
+            return
+        project_id = op.project_id
+        config_snapshot = cast(dict[str, object], op.payload["config"])
+        expected = {
+            "prompt_sha256": hashlib.sha256(PROMPT.encode()).hexdigest(),
+            "decomposition_prompt_sha256": hashlib.sha256(
+                DECOMPOSITION_PROMPT.encode()
+            ).hexdigest(),
+            "decomposition_schema_sha256": hashlib.sha256(
+                json.dumps(DECOMPOSITION_SCHEMA, sort_keys=True).encode()
+            ).hexdigest(),
+            "analysis_schema_sha256": hashlib.sha256(
+                json.dumps(ANALYSIS_SCHEMA, sort_keys=True).encode()
+            ).hexdigest(),
+            "embedding_dimensions": EMBEDDING_DIMENSIONS,
+            "lexical_candidates": RETRIEVAL_CANDIDATE_LIMIT,
+            "semantic_candidates": RETRIEVAL_CANDIDATE_LIMIT,
+            "rrf_k": RRF_K,
+            "top_k": RETRIEVAL_TOP_K,
+            "representation_version": REPRESENTATION_VERSION,
+            "query_instruction": QUERY_INSTRUCTION,
+            "max_atomic_requests": MAX_ATOMIC_REQUESTS,
+            "embedding_batch_size": EMBEDDING_BATCH_SIZE,
+        }
+        if any(config_snapshot.get(key) != value for key, value in expected.items()):
+            op.status, op.error = (
+                "failed",
+                "Queued AI configuration differs from this worker; enqueue a new job",
+            )
+            db.commit()
             return
         if not permitted(db, op) or op.attempts >= 3:
             op.status, op.error = (
@@ -392,8 +667,8 @@ def run_analysis(
                 )
                 .where(
                     BaselineItem.baseline_id == baseline_id,
-                    BaselineItem.project_id == op.project_id,
-                    RequirementVersion.project_id == op.project_id,
+                    BaselineItem.project_id == project_id,
+                    RequirementVersion.project_id == project_id,
                     RequirementVersion.status == "approved",
                 )
                 .order_by(RequirementVersion.id)
@@ -415,14 +690,18 @@ def run_analysis(
             op.lease_until, op.fence = None, None
             db.commit()
             return
-        model = str(cast(dict[str, object], payload["config"])["embedding_model"])
+        config = cast(dict[str, object], payload["config"])
+        provider_name = str(config["provider"])
+        embedding_model = str(config["embedding_model"])
+        embedding_cache_key = str(config["embedding_cache_key"])
+        completion_model = str(config["model"])
         embeddings = (
             {
                 embedding.requirement_version_id: list(embedding.embedding)
                 for embedding in db.scalars(
                     select(RequirementEmbedding).where(
-                        RequirementEmbedding.project_id == op.project_id,
-                        RequirementEmbedding.model == model,
+                        RequirementEmbedding.project_id == project_id,
+                        RequirementEmbedding.model == embedding_cache_key,
                         RequirementEmbedding.requirement_version_id.in_(
                             [document["id"] for document in documents]
                         ),
@@ -433,11 +712,46 @@ def run_analysis(
             else {}
         )
         db.commit()
+    gateway = get_ai_provider(provider_name) if provider is None or embedder is None else None
+    structured_provider: StructuredCompletionProvider | None = None
+    if provider is None:
+        assert gateway is not None
+        selected_gateway = gateway
+
+        def configured_completion(prompt: str) -> str:
+            return selected_gateway.complete(prompt, model=completion_model, max_tokens=4000)
+
+        provider = configured_completion
+
+        def configured_structured_completion(prompt: str, schema: dict[str, object]) -> str:
+            return selected_gateway.complete(
+                prompt,
+                model=completion_model,
+                max_tokens=4000,
+                response_schema=schema,
+            )
+
+        structured_provider = configured_structured_completion
+    if embedder is None:
+        assert gateway is not None
+        selected_gateway = gateway
+
+        def configured_embedder(inputs: list[str]) -> list[list[float]]:
+            return selected_gateway.embed_many(
+                inputs, model=embedding_model, dimensions=EMBEDDING_DIMENSIONS
+            )
+
+        embedder = configured_embedder
     spans: list[RequestSpan] = []
     candidates_by_request: dict[int, list[dict[str, object]]] = {}
+    rankings_by_request: dict[int, dict[str, list[dict[str, object]]]] = {}
     proposals_by_request: dict[int, Proposal] = {}
     failures: dict[int, str] = {}
+    validation_diagnostics: dict[int, dict[str, object]] = {}
+    decomposition_diagnostics: list[dict[str, object]] = []
+    failure_details: dict[str, object] | None = None
     error: str | None = None
+    current_stage = "request_decomposition"
 
     def can_continue() -> bool:
         with factory() as guard:
@@ -451,25 +765,33 @@ def run_analysis(
                 and permitted(guard, current)
             )
 
+    if gateway is not None:
+        gateway.should_continue = can_continue
     try:
-        spans = decompose_request(str(payload["input_text"]), provider, can_continue)
+        stage_started = perf_counter()
+        spans = decompose_request(
+            str(payload["input_text"]),
+            provider,
+            can_continue,
+            structured_provider,
+            decomposition_diagnostics,
+        )
+        stage_ms["request_decomposition"] += (perf_counter() - stage_started) * 1000
         if spans and documents:
+            current_stage = "embedding"
             pending = [document for document in documents if str(document["id"]) not in embeddings]
             query_inputs = [QUERY_INSTRUCTION + span.text for span in spans]
-            embed_inputs = query_inputs + [
-                f"{document['title']}\n{document['content']}\n{document['source_quote']}"
-                for document in pending
-            ]
+            embed_inputs = query_inputs + [retrieval_text(document) for document in pending]
+            stage_started = perf_counter()
             vectors = embed_bounded(embed_inputs, embedder, can_continue)
+            stage_ms["embedding"] += (perf_counter() - stage_started) * 1000
             query_embeddings = vectors[: len(spans)]
             for document, vector in zip(pending, vectors[len(spans) :], strict=True):
                 embeddings[str(document["id"])] = vector
 
             with factory() as cache_db:
                 initial = cache_db.get_one(Operation, operation_id)
-                cache_db.scalar(
-                    select(Project).where(Project.id == initial.project_id).with_for_update()
-                )
+                cache_db.scalar(select(Project).where(Project.id == project_id).with_for_update())
                 current = cache_db.scalar(
                     select(Operation)
                     .where(Operation.id == operation_id)
@@ -492,13 +814,16 @@ def run_analysis(
                     return
                 for document in pending:
                     version_id = str(document["id"])
-                    if cache_db.get(RequirementEmbedding, (current.project_id, version_id, model)):
+                    if cache_db.get(
+                        RequirementEmbedding,
+                        (project_id, version_id, embedding_cache_key),
+                    ):
                         continue
                     cache_db.add(
                         RequirementEmbedding(
-                            project_id=current.project_id,
+                            project_id=project_id,
                             requirement_version_id=version_id,
-                            model=model,
+                            model=embedding_cache_key,
                             embedding=embeddings[version_id],
                         )
                     )
@@ -507,22 +832,47 @@ def run_analysis(
             documents_for_search = [
                 {
                     **document,
-                    "text": (
-                        str(document["title"])
-                        + " "
-                        + str(document["content"])
-                        + " "
-                        + str(document["source_quote"])
-                    ),
+                    "text": retrieval_text(document),
                 }
                 for document in documents
             ]
+            current_stage = "retrieval"
+            current_stage = "retrieval"
+            stage_started = perf_counter()
             for index, (span, query_embedding) in enumerate(
                 zip(spans, query_embeddings, strict=True)
             ):
-                candidates_by_request[index] = fuse_candidates(
-                    documents_for_search, span.text, query_embedding, embeddings
+                semantic_ranking = None
+                with factory() as search_db:
+                    if search_db.get_bind().dialect.name == "postgresql":
+                        semantic_ranking = [
+                            (str(identifier), float(score))
+                            for identifier, score in search_db.execute(
+                                postgres_semantic_query(
+                                    project_id,
+                                    baseline_id,
+                                    embedding_cache_key,
+                                    query_embedding,
+                                )
+                            )
+                        ]
+                rankings = rank_candidates(
+                    documents_for_search, span.text, query_embedding, embeddings, semantic_ranking
                 )
+                candidates_by_request[index] = rankings["hybrid"]
+                hybrid_by_id = {str(row["id"]): row for row in rankings["hybrid"]}
+                rankings_by_request[index] = {
+                    method: [
+                        {
+                            **row,
+                            "fused_rank": hybrid_by_id.get(str(row["id"]), {}).get("fused_rank"),
+                            "rrf_score": hybrid_by_id.get(str(row["id"]), {}).get("rrf_score"),
+                        }
+                        for row in rows[:RETRIEVAL_TOP_K]
+                    ]
+                    for method, rows in rankings.items()
+                }
+            stage_ms["retrieval"] += (perf_counter() - stage_started) * 1000
 
         for index, span in enumerate(spans):
             if not can_continue():
@@ -540,6 +890,7 @@ def run_analysis(
                     evidence_quote=None,
                 )
                 continue
+            context_started = perf_counter()
             prompt_candidates = [
                 {
                     key: candidate[key]
@@ -551,17 +902,64 @@ def run_analysis(
                 {"request": span.text, "evidence": prompt_candidates}, ensure_ascii=False
             )
             if len(prompt) > 20_000:
-                raise ValueError("Serialized analysis input exceeds the provider budget")
+                raise AnalysisValidationError("classification", "input_budget_exceeded")
+            stage_ms["context_construction"] += (perf_counter() - context_started) * 1000
+            current_stage = "classification"
             try:
-                raw = provider(prompt)
+                stage_started = perf_counter()
+                try:
+                    raw = (
+                        structured_provider(prompt, ANALYSIS_SCHEMA)
+                        if structured_provider is not None
+                        else provider(prompt)
+                    )
+                finally:
+                    stage_ms["classification"] += (perf_counter() - stage_started) * 1000
                 if len(raw) > 50_000:
-                    raise ValueError("Output exceeds budget")
+                    raise AnalysisValidationError("classification", "output_budget_exceeded")
                 proposals = Output.model_validate_json(raw).findings
             except GatewayUnavailable as exc:
                 failures[index] = str(exc)
+                failure_details = {
+                    **exc.diagnostic(),
+                    "stage": "classification",
+                    "request_index": index,
+                }
+                if not exc.retryable or exc.retry_after:
+                    for remaining in range(index + 1, len(spans)):
+                        failures[remaining] = "Not attempted after provider interruption"
+                    break
+                continue
+            except AnalysisValidationError as exc:
+                failures[index] = "Structured classification output exceeded a safety bound"
+                validation_diagnostics[index] = {
+                    "category": "validation_failed",
+                    "stage": exc.stage,
+                    "condition": exc.condition,
+                }
+                failure_details = validation_diagnostics[index]
+                continue
+            except ValidationError as exc:
+                errors = _safe_validation_errors(exc)
+                failures[index] = "Structured classification output failed schema validation"
+                validation_diagnostics[index] = {
+                    "category": "validation_failed",
+                    "retryable": False,
+                    "stage": "classification",
+                    "condition": "structured_output_invalid",
+                    "errors": errors,
+                }
+                failure_details = validation_diagnostics[index]
                 continue
             except ValueError:
                 failures[index] = "Provider output unavailable or invalid"
+                validation_diagnostics[index] = {
+                    "category": "validation_failed",
+                    "retryable": False,
+                    "stage": "classification",
+                    "condition": "provider_output_invalid",
+                }
+                failure_details = validation_diagnostics[index]
                 continue
             if len(proposals) != 1:
                 failures[index] = "Provider output did not contain exactly one finding"
@@ -571,12 +969,35 @@ def run_analysis(
         return
     except GatewayUnavailable as exc:
         error = str(exc)
+        failure_details = {**exc.diagnostic(), "stage": current_stage}
+    except AnalysisValidationError as exc:
+        failure_details = {
+            "category": "validation_failed",
+            "retryable": False,
+            "stage": exc.stage,
+            "condition": exc.condition,
+        }
+        error = "Analysis output unavailable or invalid; no findings saved"
+    except ValidationError as exc:
+        failure_details = {
+            "category": "validation_failed",
+            "retryable": False,
+            "stage": current_stage,
+            "condition": "structured_output_invalid",
+            "errors": _safe_validation_errors(exc),
+        }
+        error = "Analysis output unavailable or invalid; no findings saved"
     except (TypeError, ValueError):
+        failure_details = {
+            "category": "validation_failed",
+            "retryable": False,
+            "stage": current_stage,
+            "condition": "input_or_output_validation_failed",
+        }
         error = "Analysis output unavailable or invalid; no findings saved"
 
     with factory() as db:
-        initial = db.get_one(Operation, operation_id)
-        db.scalar(select(Project).where(Project.id == initial.project_id).with_for_update())
+        db.scalar(select(Project).where(Project.id == project_id).with_for_update())
         op = db.scalar(
             select(Operation)
             .where(Operation.id == operation_id)
@@ -591,11 +1012,26 @@ def run_analysis(
             or aware(op.lease_until) <= now()
         ):
             return
+        if op.project_id is None:
+            op.status, op.error = "failed", "Project-scoped analysis has no project"
+            op.fence, op.lease_until = None, None
+            db.commit()
+            return
         if not permitted(db, op):
             error = "Actor no longer has contributor access"
         op.lease_until, op.fence = None, None
         if error:
             op.status, op.error = "failed", error
+            op.result = {
+                "provider": provider_name,
+                "model": completion_model,
+                "config_sha256": str(payload.get("config_sha256", "")),
+                "failure": failure_details,
+                "decomposition": {"segments": decomposition_diagnostics},
+                "provider_observations": gateway.observations if gateway else [],
+                "stage_timings_ms": {key: round(value, 3) for key, value in stage_ms.items()},
+                "processing_time_ms": round((perf_counter() - processing_started) * 1000, 3),
+            }
             db.commit()
             return
         if spans and not proposals_by_request:
@@ -603,7 +1039,12 @@ def run_analysis(
             op.error = "No request segments could be analyzed; check provider availability or retry"
             op.result = {
                 "outcome": "failed",
+                "provider": provider_name,
+                "model": completion_model,
+                "failure": failure_details,
+                "provider_observations": gateway.observations if gateway else [],
                 "request_count": len(spans),
+                "decomposition": {"segments": decomposition_diagnostics},
                 "request_segments": [
                     {
                         "request_index": index,
@@ -611,19 +1052,24 @@ def run_analysis(
                         "end": span.end,
                         "status": "failed",
                         "error": failures.get(index, "Analysis result unavailable"),
+                        "text": span.text,
+                        "candidates": candidates_by_request.get(index, []),
+                        "retrieval_rankings": rankings_by_request.get(index, {}),
+                        "validation": validation_diagnostics.get(index),
                     }
                     for index, span in enumerate(spans)
                 ],
             }
             db.commit()
             return
+        persistence_started = perf_counter()
         outcome = "no_actionable_requests" if not spans else "partial" if failures else "completed"
         run = AnalysisRun(
-            project_id=op.project_id,
+            project_id=project_id,
             baseline_id=baseline_id,
             actor_id=op.actor_id,
             input_text=str(payload["input_text"]),
-            provider="neon-hybrid",
+            provider=f"{provider_name}-hybrid",
             outcome=outcome,
         )
         db.add(run)
@@ -645,15 +1091,21 @@ def run_analysis(
                         "error": failures[index],
                         "candidate_count": len(candidates),
                         "candidates": candidates,
+                        "retrieval_rankings": rankings_by_request.get(index, {}),
+                        "validation": validation_diagnostics.get(index),
+                        "citation_valid": None,
                     }
                 )
                 continue
             proposal = proposals_by_request[index]
+            validation_started = perf_counter()
             valid, input_cited, cited = validate_citations(proposal, span.text, candidates)
+            citation_validation_ms = (perf_counter() - validation_started) * 1000
+            stage_ms["citation_validation"] += citation_validation_ms
             quote_start = span.text.find(proposal.input_quote) if input_cited else -1
             db.add(
                 Finding(
-                    project_id=op.project_id,
+                    project_id=project_id,
                     run_id=run.id,
                     request_index=index,
                     classification=proposal.classification if valid else "INSUFFICIENT_EVIDENCE",
@@ -676,8 +1128,32 @@ def run_analysis(
             diagnostics.append(
                 {
                     "request_index": index,
+                    "classification": (
+                        proposal.classification if valid else "INSUFFICIENT_EVIDENCE"
+                    ),
+                    "summary": (
+                        proposal.summary
+                        if valid
+                        else "Citation validation failed; human clarification is required."
+                    ),
                     "citation_valid": valid,
+                    "citation_validation": {
+                        "input_quote_valid": input_cited,
+                        "baseline_evidence_valid": cited,
+                        "condition": (
+                            "valid"
+                            if valid
+                            else "input_quote_not_found"
+                            if not input_cited
+                            else "evidence_quote_not_in_retrieved_requirement"
+                        ),
+                        "requirement_version_id": (
+                            proposal.requirement_version_id if valid and cited else None
+                        ),
+                        "evidence_quote": proposal.evidence_quote if valid and cited else None,
+                    },
                     "input_quote": proposal.input_quote if input_cited else None,
+                    "citation_validation_ms": round(citation_validation_ms, 3),
                 }
             )
             request_results.append(
@@ -689,10 +1165,39 @@ def run_analysis(
                     "status": "completed",
                     "candidate_count": len(candidates),
                     "candidates": candidates,
+                    "retrieval_rankings": rankings_by_request.get(index, {}),
+                    "classification": (
+                        proposal.classification if valid else "INSUFFICIENT_EVIDENCE"
+                    ),
+                    "summary": (
+                        proposal.summary
+                        if valid
+                        else "Citation validation failed; human clarification is required."
+                    ),
+                    "evidence_quote": proposal.evidence_quote if valid and cited else None,
+                    "citation_valid": valid,
                 }
             )
+        model_metadata = {
+            "provider": provider_name,
+            "completion_model": completion_model,
+            "embedding_model": embedding_model,
+            "embedding_dimensions": config["embedding_dimensions"],
+        }
         op.result = {
             "run_id": run.id,
+            "trace_id": op.id,
+            "operation_id": op.id,
+            "failure": failure_details,
+            "decomposition": {"segments": decomposition_diagnostics},
+            "input_text": str(payload["input_text"]),
+            "project_id": project_id,
+            "baseline_id": baseline_id,
+            "retrieval_backend": "postgresql_pgvector"
+            if db.get_bind().dialect.name == "postgresql"
+            else "python_exact_sqlite",
+            "semantic_support_review": "pending_human_review",
+            "provider_observations": gateway.observations if gateway else [],
             "outcome": outcome,
             "message": (
                 "No actionable software changes were identified."
@@ -704,14 +1209,43 @@ def run_analysis(
             "request_count": len(spans),
             "request_segments": request_results,
             "diagnostics": diagnostics,
-            "retrieval_method": "bm25+qwen3-embedding-rrf-v1",
+            "retrieval_method": str(config["retrieval"]),
             "retrieval_candidates": all_candidates,
+            "model_metadata": model_metadata,
+            "prompt_versions": {
+                "analysis": config["prompt_version"],
+                "analysis_sha256": config["prompt_sha256"],
+                "decomposition": config["decomposition_prompt_version"],
+                "decomposition_sha256": config["decomposition_prompt_sha256"],
+            },
+            "experiment_config": config,
             "config_sha256": payload["config_sha256"],
+            "processing_time_ms": round((perf_counter() - processing_started) * 1000, 3),
+            "stage_timings_ms": {key: round(value, 3) for key, value in stage_ms.items()},
+            "trace_stages": [
+                {
+                    "name": key,
+                    "latency_ms": round(value, 3),
+                    "status": "completed",
+                }
+                for key, value in stage_ms.items()
+            ],
+            "retry_count": max(op.attempts - 1, 0),
             "warning": (
                 "Hybrid retrieval ranks candidates; scores are not confidence values. "
                 "Model quality has not been evaluated on human-reviewed held-out data."
             ),
         }
+        stage_ms["persistence"] += (perf_counter() - persistence_started) * 1000
+        op.result["stage_timings_ms"] = {key: round(value, 3) for key, value in stage_ms.items()}
+        op.result["trace_stages"] = [
+            {
+                "name": key,
+                "latency_ms": round(value, 3),
+                "status": "completed",
+            }
+            for key, value in stage_ms.items()
+        ]
         op.status = "succeeded"
-        audit(db, db.get_one(User, op.actor_id), "analysis.completed", run.id, op.project_id)
+        audit(db, db.get_one(User, op.actor_id), "analysis.completed", run.id, project_id)
         db.commit()

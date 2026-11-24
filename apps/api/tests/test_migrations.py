@@ -5,10 +5,90 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from app.db import Base
+from app.evaluation_models import EvaluationAnnotation, EvaluationReviewerAnnotation
 from app.models import Project, User
-from sqlalchemy import inspect, select, text
+from app.operation_models import Operation
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+
+
+def test_schema_reconciliation_restores_missing_0040_tables():
+    target_tables = {
+        "agency_clients",
+        "project_plans",
+        "project_milestones",
+        "task_plans",
+        "impact_reviews",
+        "delivery_intelligence_runs",
+        "delivery_findings",
+        "delivery_finding_decisions",
+        "project_risks",
+        "commercial_assessments",
+        "scenario_runs",
+        "recovery_plans",
+        "recovery_executions",
+        "evaluation_annotations",
+        "github_connections",
+        "evaluation_snapshots",
+        "requirement_quality_runs",
+        "requirement_quality_findings",
+        "requirement_quality_review_events",
+        "project_evaluation_datasets",
+        "project_evaluation_dataset_versions",
+        "evaluation_reviewer_annotations",
+        "management_assistant_commands",
+    }
+    engine = create_engine("sqlite://")
+    root = Path(__file__).resolve().parents[3]
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "apps/api/alembic"))
+
+    try:
+        with engine.begin() as connection:
+            Base.metadata.create_all(
+                connection,
+                tables=[
+                    table
+                    for table in Base.metadata.sorted_tables
+                    if table.name not in target_tables
+                ],
+            )
+            connection.execute(
+                text("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL PRIMARY KEY)")
+            )
+            connection.execute(text("INSERT INTO alembic_version VALUES ('0040')"))
+            connection.execute(
+                User.__table__.insert().values(
+                    id="repair-user",
+                    email="repair@example.com",
+                    display_name="Repair",
+                    password_hash="unused",
+                )
+            )
+            connection.execute(
+                text(
+                    "INSERT INTO projects "
+                    "(id, name, description, owner_id, status, revision, created_at) "
+                    "VALUES ('repair-project', 'Repair project', '', "
+                    "'repair-user', 'active', 1, :created_at)"
+                ),
+                {"created_at": datetime.now(UTC)},
+            )
+            config.attributes["connection"] = connection
+            command.upgrade(config, "0040r")
+
+            assert target_tables <= set(inspect(connection).get_table_names())
+            assert connection.scalar(text("SELECT count(*) FROM users")) == 1
+            assert connection.scalar(text("SELECT count(*) FROM projects")) == 1
+            assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0040r"
+
+            command.downgrade(config, "0040")
+            assert not (target_tables & set(inspect(connection).get_table_names()))
+            assert connection.scalar(text("SELECT count(*) FROM users")) == 1
+            assert connection.scalar(text("SELECT count(*) FROM projects")) == 1
+    finally:
+        engine.dispose()
 
 
 def test_project_retry_migration_roundtrip(database):
@@ -31,6 +111,14 @@ def test_project_retry_migration_roundtrip(database):
                     password_hash="unused",
                 )
             )
+            db.execute(
+                User.__table__.insert().values(
+                    id="migration-reviewer",
+                    email="reviewer@example.com",
+                    display_name="Reviewer",
+                    password_hash="unused",
+                )
+            )
             connection.execute(
                 text(
                     "INSERT INTO projects "
@@ -41,9 +129,115 @@ def test_project_retry_migration_roundtrip(database):
                 {"created_at": datetime.now(UTC)},
             )
             db.commit()
+        command.upgrade(config, "0038")
+        with Session(connection) as db:
+            connection.execute(
+                text(
+                    "INSERT INTO operations "
+                    "(id, project_id, actor_id, kind, status, payload, result, attempts, "
+                    "created_at) "
+                    "VALUES ('migration-evaluation', 'existing-project', 'migration-user', "
+                    "'evaluation', 'succeeded', '{}', '{}', 0, :created_at)"
+                ),
+                {"created_at": datetime.now(UTC)},
+            )
+            db.add(
+                EvaluationAnnotation(
+                    id="migration-annotation",
+                    project_id="existing-project",
+                    operation_id="migration-evaluation",
+                    case_id="case-1",
+                    label="IN_SCOPE",
+                    reviewer_id="migration-user",
+                )
+            )
+            db.commit()
+        command.upgrade(config, "0043")
+        connection.execute(
+            text(
+                "INSERT INTO integration_connections "
+                "(id, project_id, provider, actor_id, status, generation, "
+                "remote_project_id, created_at) "
+                "VALUES ('migration-jira', 'existing-project', 'jira', 'migration-user', "
+                "'connected', 'oauth-generation', '100', :created_at)"
+            ),
+            {"created_at": datetime.now(UTC)},
+        )
+        connection.execute(
+            text(
+                "INSERT INTO integration_records "
+                "(id, connection_id, project_id, external_id, source_url, title, selected, "
+                "status, details) "
+                "VALUES ('migration-jira-record', 'migration-jira', 'existing-project', "
+                "'site:issue', 'https://example.atlassian.net/browse/TEST-1', 'Issue', "
+                "1, 'synced', '{}')"
+            )
+        )
         command.upgrade(config, "head")
+        assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+        mapped_connection = connection.execute(
+            text(
+                "SELECT binding_generation, auto_sync_enabled, sync_interval_minutes, "
+                "next_auto_sync_at FROM integration_connections WHERE id = 'migration-jira'"
+            )
+        ).one()
+        assert len(mapped_connection.binding_generation) == 36
+        assert mapped_connection.auto_sync_enabled == 0
+        assert mapped_connection.sync_interval_minutes == 60
+        assert mapped_connection.next_auto_sync_at is None
+        assert (
+            connection.scalar(
+                text(
+                    "SELECT binding_generation FROM integration_records "
+                    "WHERE id = 'migration-jira-record'"
+                )
+            )
+            == mapped_connection.binding_generation
+        )
+        with pytest.raises(DBAPIError), connection.begin_nested():
+            connection.execute(
+                text(
+                    "UPDATE integration_connections SET sync_interval_minutes = 4 "
+                    "WHERE id = 'migration-jira'"
+                )
+            )
+        command.downgrade(config, "0043")
+        assert "binding_generation" not in {
+            column["name"] for column in inspect(connection).get_columns("integration_connections")
+        }
+        command.upgrade(config, "head")
+        assert connection.exec_driver_sql("PRAGMA foreign_key_check").all() == []
+        assert "password_reset_tokens" in inspect(connection).get_table_names()
+        assert "prompt_templates" in inspect(connection).get_table_names()
+        prompt_columns = {
+            column["name"] for column in inspect(connection).get_columns("prompt_templates")
+        }
+        assert "project_id" in prompt_columns
+        assert "ix_prompt_templates_project_id" in {
+            index["name"] for index in inspect(connection).get_indexes("prompt_templates")
+        }
+        assert "uq_prompt_templates_project_name_version" in {
+            constraint["name"]
+            for constraint in inspect(connection).get_unique_constraints("prompt_templates")
+        }
         command.check(config)
         assert "project_creation_requests" in inspect(connection).get_table_names()
+        assert "evaluation_reviewer_annotations" in inspect(connection).get_table_names()
+        assert "management_assistant_commands" in inspect(connection).get_table_names()
+        assert "client_lifecycle_commands" in inspect(connection).get_table_names()
+        for table in ("agency_clients", "project_milestones", "task_plans"):
+            assert "archived" in {
+                column["name"] for column in inspect(connection).get_columns(table)
+            }
+        assert next(
+            column["nullable"]
+            for column in inspect(connection).get_columns("operations")
+            if column["name"] == "project_id"
+        )
+        assert "ix_evaluation_reviewer_annotations_project_reviewer" in {
+            index["name"]
+            for index in inspect(connection).get_indexes("evaluation_reviewer_annotations")
+        }
         assert "requirement_embeddings" in inspect(connection).get_table_names()
         assert {
             "outcome",
@@ -59,6 +253,61 @@ def test_project_retry_migration_roundtrip(database):
             )
             is False
         )
+        connection.execute(
+            text("UPDATE projects SET status = 'completed' WHERE id = 'existing-project'")
+        )
+        connection.execute(
+            text("UPDATE projects SET status = 'active' WHERE id = 'existing-project'")
+        )
+        with pytest.raises(DBAPIError), connection.begin_nested():
+            connection.execute(
+                text("UPDATE projects SET status = 'invalid' WHERE id = 'existing-project'")
+            )
+        with Session(connection) as db:
+            migrated = db.get_one(EvaluationReviewerAnnotation, "migration-annotation")
+            assert migrated.label == "IN_SCOPE"
+            db.add(
+                EvaluationReviewerAnnotation(
+                    id="migration-annotation-reviewer-2",
+                    project_id="existing-project",
+                    operation_id="migration-evaluation",
+                    case_id="case-1",
+                    label="CONFLICT",
+                    reviewer_id="migration-reviewer",
+                )
+            )
+            db.commit()
+        with Session(connection) as db:
+            db.add(
+                Operation(
+                    id="migration-management",
+                    project_id=None,
+                    actor_id="migration-user",
+                    kind="management_assistant",
+                    status="queued",
+                    payload={"project_ids": ["existing-project"]},
+                    result=None,
+                )
+            )
+            db.commit()
+        with pytest.raises(RuntimeError, match="portfolio assistant operations exist"):
+            command.downgrade(config, "0039")
+        with Session(connection) as db:
+            db.delete(db.get_one(Operation, "migration-management"))
+            db.commit()
+        with pytest.raises(RuntimeError, match="multiple reviewer records"):
+            command.downgrade(config, "0038")
+        with Session(connection) as db:
+            db.delete(db.get_one(EvaluationReviewerAnnotation, "migration-annotation-reviewer-2"))
+            migrated = db.get_one(EvaluationReviewerAnnotation, "migration-annotation")
+            migrated.label = "CONFLICT"
+            db.commit()
+        command.downgrade(config, "0038")
+        with Session(connection) as db:
+            restored = db.get_one(EvaluationAnnotation, "migration-annotation")
+            assert restored.label == "CONFLICT"
+        command.upgrade(config, "head")
+        command.check(config)
         connection.execute(
             text(
                 "INSERT INTO requirements "
@@ -82,6 +331,7 @@ def test_project_retry_migration_roundtrip(database):
             )
         command.downgrade(config, "0001")
         assert "project_creation_requests" not in inspect(connection).get_table_names()
+        assert "evaluation_reviewer_annotations" not in inspect(connection).get_table_names()
         assert connection.scalar(select(Project.name)) == "Existing project"
         command.upgrade(config, "head")
         command.check(config)

@@ -49,6 +49,7 @@ def test_grounded_requirement_approval_and_baseline_publication(client, login, d
         )
         assert requirement.status_code == 201, requirement.text
         requirement_data = requirement.json()
+        assert requirement_data["versions"][0]["source_document_id"] == source_data["document_id"]
         version_id = requirement_data["versions"][0]["id"]
         approved = client.post(
             f"/api/v1/projects/{project['id']}/requirements/{requirement_data['id']}/approve",

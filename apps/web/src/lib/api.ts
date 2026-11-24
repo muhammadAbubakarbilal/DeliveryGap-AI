@@ -22,7 +22,7 @@ export async function api<T>(path: string, options: RequestInit = {}, csrf?: str
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    if (response.status === 401 && path !== "/auth/login" && path !== "/auth/neon") window.location.replace("/login");
+    if (response.status === 401 && path !== "/auth/login") window.location.replace("/login");
     throw new ApiError(response.status, body?.error?.message ?? "The service is unavailable. Please try again.", body?.error?.request_id);
   }
   if (response.status === 204) return undefined as T;

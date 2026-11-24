@@ -1,0 +1,137 @@
+{
+  "timestamp": "2026-10-28T09:03:41.690693+00:00",
+  "mode": "live_provider_isolated_api_worker_harness",
+  "infrastructure": "SQLite test database, real filesystem originals, in-process worker",
+  "provider": "gemini",
+  "completion_model": "gemini-2.5-flash",
+  "embedding_model": "gemini-embedding-001",
+  "human_review": "pending; approval and publication not automated",
+  "steps": {
+    "upload_parse": {
+      "span_count": 2,
+      "elapsed_ms": 266.3487999998324
+    },
+    "extraction": {
+      "status": "succeeded",
+      "error": null,
+      "elapsed_ms": 6874.0082000003895,
+      "result": {
+        "requirement_ids": [
+          "0daa0a79-5542-4f16-9f81-1c6a8bbe21cc",
+          "49abe26b-571c-46eb-9009-594f0fd5c278"
+        ],
+        "provider_observations": [
+          {
+            "attempt": 1,
+            "model": "gemini-2.5-flash",
+            "status": 503,
+            "usage": null,
+            "measured_cost": null,
+            "failure": {
+              "category": "temporarily_unavailable",
+              "retryable": true,
+              "retry_after_seconds": null,
+              "message": "AI provider returned HTTP 503; check plan, quota and configuration"
+            },
+            "elapsed_ms": 692.755,
+            "retry_delay_seconds": 1.1052816165464376
+          },
+          {
+            "attempt": 2,
+            "model": "gemini-2.5-flash",
+            "status": 200,
+            "usage": {
+              "promptTokenCount": 313,
+              "candidatesTokenCount": 259,
+              "totalTokenCount": 1108,
+              "thoughtsTokenCount": 536
+            },
+            "measured_cost": null,
+            "elapsed_ms": 3996.557
+          }
+        ],
+        "drafts_created": 2,
+        "batches_completed": 1,
+        "batches_total": 1,
+        "processing_time_ms": 6769.269,
+        "model_metadata": {
+          "provider": "gemini",
+          "completion_model": "gemini-2.5-flash"
+        },
+        "prompt_version": "extract-v2",
+        "prompt_sha256": "392b5844a6320456d94b86142e7b4da6006bd9bbe63cfd8b3673c151237dae89",
+        "experiment_config": {
+          "provider": "gemini",
+          "model": "gemini-2.5-flash",
+          "prompt_version": "extract-v2",
+          "prompt_sha256": "392b5844a6320456d94b86142e7b4da6006bd9bbe63cfd8b3673c151237dae89",
+          "max_output_tokens": 4000,
+          "max_calls_per_attempt": 1,
+          "max_attempts": 3,
+          "max_batches": 32,
+          "window_characters": 1000,
+          "overlap_characters": 200
+        },
+        "config_sha256": "f98fb7510a99f4d56cdbcd8b8b5a9733e73df5e14b14d07ee589c270a3528b87",
+        "warning": "Model proposals require human review",
+        "project_id": "d99f7459-195a-45b7-9559-dfc3c31b1185",
+        "operation_id": "15287f1f-0829-4adb-b448-d81a050c3a3a",
+        "source_version_id": "018920ee-a60c-4af5-9797-6133d9932952"
+      }
+    },
+    "embedding_probe": {
+      "status": "completed",
+      "count": 1,
+      "dimensions": 1024,
+      "elapsed_ms": 1287.726599999587
+    }
+  },
+  "proposals": [
+    {
+      "id": "0daa0a79-5542-4f16-9f81-1c6a8bbe21cc",
+      "code": "REQ-001",
+      "current_version": 1,
+      "status": "active",
+      "versions": [
+        {
+          "id": "98f8de5e-0cac-4eac-a179-b869f91bbdc8",
+          "requirement_id": "0daa0a79-5542-4f16-9f81-1c6a8bbe21cc",
+          "version_number": 1,
+          "title": "Checkout Currency Support",
+          "content": "The checkout system must support transactions in United States Dollars (USD) and Euros (EUR).",
+          "kind": "functional",
+          "acceptance_criteria": "The checkout system successfully processes transactions in USD. The checkout system successfully processes transactions in EUR.",
+          "status": "draft",
+          "source_version_id": "018920ee-a60c-4af5-9797-6133d9932952",
+          "source_span_id": "a20179c9-3e31-4511-87d9-9bfadd01a630",
+          "source_quote": "Checkout supports USD and EUR.",
+          "created_at": "2026-10-28T09:03:49.510240"
+        }
+      ],
+      "lineage": []
+    },
+    {
+      "id": "49abe26b-571c-46eb-9009-594f0fd5c278",
+      "code": "REQ-002",
+      "current_version": 1,
+      "status": "active",
+      "versions": [
+        {
+          "id": "b8e0fc05-c660-44ab-86f3-33450ef940d5",
+          "requirement_id": "49abe26b-571c-46eb-9009-594f0fd5c278",
+          "version_number": 1,
+          "title": "Manager Approval for Refunds",
+          "content": "All refund requests must be approved by a manager before being processed.",
+          "kind": "functional",
+          "acceptance_criteria": "A refund cannot be completed without a manager's approval.",
+          "status": "draft",
+          "source_version_id": "018920ee-a60c-4af5-9797-6133d9932952",
+          "source_span_id": "72886fce-63d2-4600-898a-4ae17ef3f15a",
+          "source_quote": "Every refund requires manager approval.",
+          "created_at": "2026-10-28T09:03:49.515272"
+        }
+      ],
+      "lineage": []
+    }
+  ]
+}
