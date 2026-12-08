@@ -59,6 +59,11 @@ from app.routes import router
 from app.security import DB
 
 logger = logging.getLogger("deliverygap")
+logger.setLevel(logging.INFO)
+if not logger.handlers and not logging.getLogger().handlers:
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+    logger.addHandler(handler)
 
 
 @asynccontextmanager

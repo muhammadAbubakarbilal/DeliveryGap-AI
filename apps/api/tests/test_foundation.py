@@ -510,6 +510,16 @@ def test_database_unavailable_logs_safe_connection_diagnostics(client, caplog):
     assert "confidential-role" not in caplog.text
 
 
+def test_request_logs_include_request_id_path_and_status(client, caplog):
+    caplog.set_level(logging.INFO, logger="deliverygap")
+
+    response = client.get("/api/v1/health/live")
+
+    assert response.status_code == 200
+    assert f"request_id={response.headers['x-request-id']}" in caplog.text
+    assert "method=GET path=/api/v1/health/live status=200" in caplog.text
+
+
 def test_unhandled_errors_log_stack_without_exception_message(client, caplog):
     caplog.set_level(logging.ERROR, logger="deliverygap")
 
