@@ -16,9 +16,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "apps/api"))
 
 from app.config import get_settings  # noqa: E402
-from app.db import engine  # noqa: E402
+from app.db.session import engine  # noqa: E402
+from app.requirement_models import Baseline  # noqa: E402
+from app.domains.sources.source_models import Document  # noqa: E402
 from app.main import app  # noqa: E402
-from app.source_models import Document  # noqa: E402
 from dotenv import dotenv_values  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import event, func, select, text  # noqa: E402
@@ -82,6 +83,16 @@ def main() -> None:
                 .order_by(func.count().desc())
                 .limit(1)
             )
+            baseline_id = (
+                db.scalar(
+                    select(Baseline.id)
+                    .where(Baseline.project_id == project_id)
+                    .order_by(Baseline.number.desc())
+                    .limit(1)
+                )
+                if project_id
+                else None
+            )
             revision = db.scalar(text("select version_num from alembic_version"))
         project_id = project_id or projects[0]["id"]
         endpoints = {
@@ -89,14 +100,28 @@ def main() -> None:
             "projects": "/projects",
             "dashboard": "/management/dashboard",
             "workspace_overview": "/workspace/overview",
+            "workspace_approvals": "/workspace/overview?view=approvals",
+            "workspace_activity": "/workspace/overview?view=activity",
+            "project_activity": f"/workspace/overview?view=activity&project_id={project_id}",
             "admin_users": "/admin/users",
             "conversations": "/management-assistant/conversations",
             "project": f"/projects/{project_id}",
-            "project_overview": f"/projects/{project_id}/overview",
+            "project_readiness": f"/projects/{project_id}/readiness",
             "requirements": f"/projects/{project_id}/requirements",
+            "baselines": f"/projects/{project_id}/baselines",
+            "analysis": f"/projects/{project_id}/analysis",
+            "evidence": f"/projects/{project_id}/artifacts",
+            "reports": f"/projects/{project_id}/reports",
             "documents": f"/projects/{project_id}/documents",
             "operations": f"/projects/{project_id}/operations",
         }
+        if baseline_id:
+            endpoints["project_overview"] = (
+                f"/projects/{project_id}/overview?baseline_id={baseline_id}"
+            )
+            endpoints["traceability"] = (
+                f"/projects/{project_id}/traceability?baseline_id={baseline_id}"
+            )
         for _ in range(args.samples):
             for label, path in endpoints.items():
                 request(label, "GET", path)

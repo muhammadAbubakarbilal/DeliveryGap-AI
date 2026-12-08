@@ -1,24 +1,26 @@
 from alembic import context
 from app import (
     analysis_models,  # noqa: F401
-    delivery_intelligence_models,  # noqa: F401
-    evaluation_dataset_models,  # noqa: F401
-    evaluation_models,  # noqa: F401
+    claim_models,  # noqa: F401
     evidence_models,  # noqa: F401
-    github_models,  # noqa: F401
-    integration_models,  # noqa: F401
     models,  # noqa: F401
     operation_models,  # noqa: F401
     planning_models,  # noqa: F401
-    recovery_models,  # noqa: F401
-    requirement_models,  # noqa: F401
-    requirement_quality_models,  # noqa: F401
-    risk_models,  # noqa: F401
     scenario_models,  # noqa: F401
-    source_models,  # noqa: F401
 )
 from app.config import get_settings
-from app.db import Base
+from app.db.session import Base
+from app.domains.delivery import delivery_intelligence_models  # noqa: F401
+from app.domains.evaluation import evaluation_dataset_models, evaluation_models  # noqa: F401
+from app.domains.integrations import (  # noqa: F401
+    github_models,
+    integration_models,
+)
+from app.domains.recovery import recovery_models  # noqa: F401
+from app import requirement_models  # noqa: F401
+from app.domains.requirements import requirement_quality_models  # noqa: F401
+from app.domains.risk import risk_models  # noqa: F401
+from app.domains.sources import source_models  # noqa: F401
 from sqlalchemy import create_engine
 
 migration_url = get_settings().database_url_unpooled or get_settings().database_url

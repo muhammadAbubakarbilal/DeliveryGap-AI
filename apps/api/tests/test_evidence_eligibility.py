@@ -1,6 +1,6 @@
 import pytest
-from app.integration_models import IntegrationConnection, IntegrationRecord
-from app.report_service import freeze
+from app.domains.integrations.integration_models import IntegrationConnection, IntegrationRecord
+from app.domains.reporting.report_service import freeze
 from app.workflow_explanations import _context
 from test_operations import baseline, post
 

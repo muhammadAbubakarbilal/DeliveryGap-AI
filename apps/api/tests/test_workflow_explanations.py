@@ -1,8 +1,8 @@
 import json
 
 import pytest
+from app.jobs.operation_jobs import execute_with
 from app.models import Project
-from app.operation_jobs import execute_with
 from app.workflow_explanations import run_explanation
 from test_grounded_analysis import authorized_baseline
 from test_operations import baseline, post

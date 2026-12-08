@@ -4,9 +4,9 @@ import os
 import time
 from pathlib import Path
 
-from app import operation_jobs, source_jobs
 from app.config import get_settings
-from app.source_storage import S3Storage
+from app.domains.sources.source_storage import S3Storage
+from app.jobs import operation_jobs, source_jobs
 from redis import Redis
 from rq import Queue, Worker
 

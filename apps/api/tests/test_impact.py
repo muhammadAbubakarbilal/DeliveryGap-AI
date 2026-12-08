@@ -1,4 +1,4 @@
-from app.operation_jobs import execute_with
+from app.jobs.operation_jobs import execute_with
 from test_operations import baseline, post
 
 

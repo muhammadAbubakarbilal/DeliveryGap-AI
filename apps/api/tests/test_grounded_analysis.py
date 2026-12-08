@@ -108,6 +108,7 @@ def test_grounded_analysis_citations_replay_and_isolation(client, login, databas
         "context_construction",
         "classification",
         "citation_validation",
+        "claim_verification",
         "persistence",
     }
     segment = op["result"]["request_segments"][0]

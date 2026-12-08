@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { Plus, ShieldCheck, X } from "lucide-react";
-import { useSession } from "@/components/shell";
+import { useSession } from "@/components/layout/shell";
 import { api, message, type User } from "@/lib/api";
 
 export default function People() {

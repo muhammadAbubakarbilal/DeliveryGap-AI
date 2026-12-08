@@ -14,7 +14,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db import Base
+from app.db.session import Base
 from app.models import new_id, now
 
 
@@ -57,6 +57,11 @@ class ArtifactLink(Base):
     revision: Mapped[int] = mapped_column(Integer, default=1)
     artifact_revision: Mapped[int | None] = mapped_column(Integer)
     __table_args__ = (
+        Index(
+            "ix_artifact_links_requirement_version_id",
+            "requirement_version_id",
+        ),
+        Index("ix_artifact_links_artifact_id", "artifact_id"),
         ForeignKeyConstraint(
             ["project_id", "requirement_version_id"],
             ["requirement_versions.project_id", "requirement_versions.id"],

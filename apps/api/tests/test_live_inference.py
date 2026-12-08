@@ -10,10 +10,10 @@ from uuid import uuid4
 import pytest
 from app.ai_gateway import GatewayUnavailable, get_ai_provider
 from app.config import get_settings
-from app.extraction import run_extraction
+from app.domains.sources.extraction import run_extraction
+from app.domains.sources.source_storage import FilesystemStorage, get_storage
+from app.jobs.source_jobs import run_parse
 from app.main import app
-from app.source_jobs import run_parse
-from app.source_storage import FilesystemStorage, get_storage
 from test_foundation import create_project
 
 

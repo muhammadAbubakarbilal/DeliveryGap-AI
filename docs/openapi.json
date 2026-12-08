@@ -40,6 +40,129 @@
         "title": "ActivityItem",
         "type": "object"
       },
+      "AdaptiveRagSearchIn": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline_id": {
+            "title": "Baseline Id",
+            "type": "string"
+          },
+          "candidate_limit": {
+            "default": 40,
+            "maximum": 40.0,
+            "minimum": 5.0,
+            "title": "Candidate Limit",
+            "type": "integer"
+          },
+          "enable_adaptive": {
+            "default": true,
+            "title": "Enable Adaptive",
+            "type": "boolean"
+          },
+          "query": {
+            "maxLength": 20000,
+            "minLength": 1,
+            "title": "Query",
+            "type": "string"
+          },
+          "rrf_k": {
+            "default": 60,
+            "maximum": 100.0,
+            "minimum": 10.0,
+            "title": "Rrf K",
+            "type": "integer"
+          },
+          "top_k": {
+            "default": 5,
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Top K",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "baseline_id",
+          "query"
+        ],
+        "title": "AdaptiveRagSearchIn",
+        "type": "object"
+      },
+      "AdminDashboard": {
+        "properties": {
+          "active_projects": {
+            "title": "Active Projects",
+            "type": "integer"
+          },
+          "active_users": {
+            "title": "Active Users",
+            "type": "integer"
+          },
+          "archived_projects": {
+            "title": "Archived Projects",
+            "type": "integer"
+          },
+          "completed_projects": {
+            "title": "Completed Projects",
+            "type": "integer"
+          },
+          "deleted_projects": {
+            "title": "Deleted Projects",
+            "type": "integer"
+          },
+          "failed_project_operations": {
+            "title": "Failed Project Operations",
+            "type": "integer"
+          },
+          "integrations_with_errors": {
+            "title": "Integrations With Errors",
+            "type": "integer"
+          },
+          "project_memberships": {
+            "title": "Project Memberships",
+            "type": "integer"
+          },
+          "recoverable_projects": {
+            "items": {
+              "$ref": "#/components/schemas/RecoverableProject"
+            },
+            "title": "Recoverable Projects",
+            "type": "array"
+          },
+          "recoverable_projects_page": {
+            "title": "Recoverable Projects Page",
+            "type": "integer"
+          },
+          "recoverable_projects_page_size": {
+            "title": "Recoverable Projects Page Size",
+            "type": "integer"
+          },
+          "total_projects": {
+            "title": "Total Projects",
+            "type": "integer"
+          },
+          "total_users": {
+            "title": "Total Users",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total_projects",
+          "active_projects",
+          "completed_projects",
+          "archived_projects",
+          "deleted_projects",
+          "total_users",
+          "active_users",
+          "project_memberships",
+          "failed_project_operations",
+          "integrations_with_errors",
+          "recoverable_projects",
+          "recoverable_projects_page",
+          "recoverable_projects_page_size"
+        ],
+        "title": "AdminDashboard",
+        "type": "object"
+      },
       "AnalysisCreate": {
         "additionalProperties": false,
         "properties": {
@@ -573,6 +696,62 @@
         "title": "ArtifactOut",
         "type": "object"
       },
+      "AssignedTask": {
+        "properties": {
+          "due_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Due Date"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "priority": {
+            "title": "Priority",
+            "type": "string"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "task_id": {
+            "title": "Task Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "task_id",
+          "project_id",
+          "project_name",
+          "title",
+          "status",
+          "priority",
+          "due_date",
+          "href"
+        ],
+        "title": "AssignedTask",
+        "type": "object"
+      },
       "AssistantQuestion": {
         "additionalProperties": false,
         "properties": {
@@ -885,6 +1064,39 @@
           "items"
         ],
         "title": "BulkLinkReviewOut",
+        "type": "object"
+      },
+      "ClaimFeedbackIn": {
+        "additionalProperties": false,
+        "properties": {
+          "claim_index": {
+            "minimum": 0.0,
+            "title": "Claim Index",
+            "type": "integer"
+          },
+          "rationale": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rationale"
+          },
+          "reviewer_verdict": {
+            "pattern": "^(correct|incorrect|partially_correct|unable_to_assess)$",
+            "title": "Reviewer Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "claim_index",
+          "reviewer_verdict"
+        ],
+        "title": "ClaimFeedbackIn",
         "type": "object"
       },
       "ClientInput": {
@@ -1335,6 +1547,65 @@
         "title": "CommitImport",
         "type": "object"
       },
+      "CommitmentSummary": {
+        "properties": {
+          "baseline_created_at": {
+            "format": "date-time",
+            "title": "Baseline Created At",
+            "type": "string"
+          },
+          "baseline_id": {
+            "title": "Baseline Id",
+            "type": "string"
+          },
+          "baseline_number": {
+            "title": "Baseline Number",
+            "type": "integer"
+          },
+          "open_high_priority_findings": {
+            "title": "Open High Priority Findings",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "requirements_needing_verification": {
+            "title": "Requirements Needing Verification",
+            "type": "integer"
+          },
+          "requirements_with_evidence": {
+            "title": "Requirements With Evidence",
+            "type": "integer"
+          },
+          "requirements_without_evidence": {
+            "title": "Requirements Without Evidence",
+            "type": "integer"
+          },
+          "total_approved_requirements": {
+            "title": "Total Approved Requirements",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "baseline_id",
+          "baseline_number",
+          "baseline_created_at",
+          "total_approved_requirements",
+          "requirements_with_evidence",
+          "requirements_without_evidence",
+          "requirements_needing_verification",
+          "open_high_priority_findings"
+        ],
+        "title": "CommitmentSummary",
+        "type": "object"
+      },
       "ConnectionOut": {
         "properties": {
           "actor_id": {
@@ -1520,6 +1791,56 @@
         "title": "DeliveryDecisionIn",
         "type": "object"
       },
+      "DeliveryDimension": {
+        "properties": {
+          "detail_url": {
+            "default": "",
+            "title": "Detail Url",
+            "type": "string"
+          },
+          "explanation": {
+            "title": "Explanation",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "record_count": {
+            "title": "Record Count",
+            "type": "integer"
+          },
+          "score_pct": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score Pct"
+          },
+          "status": {
+            "enum": [
+              "good",
+              "warning",
+              "critical",
+              "insufficient_data"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "explanation",
+          "record_count"
+        ],
+        "title": "DeliveryDimension",
+        "type": "object"
+      },
       "DeliveryFindingOut": {
         "properties": {
           "assessment": {
@@ -1624,6 +1945,61 @@
           "reviewed_at"
         ],
         "title": "DeliveryFindingOut",
+        "type": "object"
+      },
+      "DeliveryRadar": {
+        "properties": {
+          "baseline_id": {
+            "title": "Baseline Id",
+            "type": "string"
+          },
+          "baseline_number": {
+            "title": "Baseline Number",
+            "type": "integer"
+          },
+          "calculated_at": {
+            "format": "date-time",
+            "title": "Calculated At",
+            "type": "string"
+          },
+          "change_exposure": {
+            "$ref": "#/components/schemas/DeliveryDimension"
+          },
+          "evidence_quality": {
+            "$ref": "#/components/schemas/DeliveryDimension"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "scope_coverage": {
+            "$ref": "#/components/schemas/DeliveryDimension"
+          },
+          "unresolved_risks": {
+            "$ref": "#/components/schemas/DeliveryDimension"
+          },
+          "verification_status": {
+            "$ref": "#/components/schemas/DeliveryDimension"
+          }
+        },
+        "required": [
+          "scope_coverage",
+          "evidence_quality",
+          "verification_status",
+          "change_exposure",
+          "unresolved_risks",
+          "calculated_at",
+          "baseline_id",
+          "baseline_number"
+        ],
+        "title": "DeliveryRadar",
         "type": "object"
       },
       "DeliveryRunOut": {
@@ -2207,6 +2583,72 @@
         "title": "EvaluationSnapshotOut",
         "type": "object"
       },
+      "EvidenceItem": {
+        "properties": {
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "is_stale": {
+            "title": "Is Stale",
+            "type": "boolean"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "stale_reason": {
+            "default": "",
+            "title": "Stale Reason",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "external_id",
+          "title",
+          "kind",
+          "status",
+          "provider",
+          "url",
+          "updated_at",
+          "is_stale"
+        ],
+        "title": "EvidenceItem",
+        "type": "object"
+      },
       "EvidenceReviewInput": {
         "additionalProperties": false,
         "properties": {
@@ -2219,6 +2661,184 @@
           "baseline_id"
         ],
         "title": "EvidenceReviewInput",
+        "type": "object"
+      },
+      "ExecutiveBriefCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline_id": {
+            "title": "Baseline Id",
+            "type": "string"
+          },
+          "save_snapshot": {
+            "default": false,
+            "title": "Save Snapshot",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "baseline_id"
+        ],
+        "title": "ExecutiveBriefCreate",
+        "type": "object"
+      },
+      "ExecutiveBriefOut": {
+        "properties": {
+          "baseline_id": {
+            "title": "Baseline Id",
+            "type": "string"
+          },
+          "baseline_number": {
+            "title": "Baseline Number",
+            "type": "integer"
+          },
+          "confirmed_findings_count": {
+            "title": "Confirmed Findings Count",
+            "type": "integer"
+          },
+          "decisions_required": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Decisions Required",
+            "type": "array"
+          },
+          "evidence_gaps_count": {
+            "title": "Evidence Gaps Count",
+            "type": "integer"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "not_supported_count": {
+            "title": "Not Supported Count",
+            "type": "integer"
+          },
+          "open_critical_risks": {
+            "title": "Open Critical Risks",
+            "type": "integer"
+          },
+          "open_high_risks": {
+            "title": "Open High Risks",
+            "type": "integer"
+          },
+          "partially_supported_count": {
+            "title": "Partially Supported Count",
+            "type": "integer"
+          },
+          "pending_findings_count": {
+            "title": "Pending Findings Count",
+            "type": "integer"
+          },
+          "project_id": {
+            "title": "Project Id",
+            "type": "string"
+          },
+          "project_name": {
+            "title": "Project Name",
+            "type": "string"
+          },
+          "radar": {
+            "$ref": "#/components/schemas/DeliveryRadar"
+          },
+          "recommended_actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Recommended Actions",
+            "type": "array"
+          },
+          "scope_change_summary": {
+            "title": "Scope Change Summary",
+            "type": "string"
+          },
+          "snapshot_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Snapshot Id"
+          },
+          "stale_evidence_count": {
+            "title": "Stale Evidence Count",
+            "type": "integer"
+          },
+          "supported_count": {
+            "title": "Supported Count",
+            "type": "integer"
+          },
+          "total_requirements": {
+            "title": "Total Requirements",
+            "type": "integer"
+          },
+          "unverified_count": {
+            "title": "Unverified Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "project_id",
+          "project_name",
+          "baseline_id",
+          "baseline_number",
+          "generated_at",
+          "total_requirements",
+          "supported_count",
+          "partially_supported_count",
+          "not_supported_count",
+          "unverified_count",
+          "scope_change_summary",
+          "confirmed_findings_count",
+          "pending_findings_count",
+          "evidence_gaps_count",
+          "stale_evidence_count",
+          "open_critical_risks",
+          "open_high_risks",
+          "decisions_required",
+          "recommended_actions",
+          "radar"
+        ],
+        "title": "ExecutiveBriefOut",
+        "type": "object"
+      },
+      "ExperimentCompareIn": {
+        "additionalProperties": false,
+        "properties": {
+          "labels": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 10,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Labels"
+          },
+          "operation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "minItems": 2,
+            "title": "Operation Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "operation_ids"
+        ],
+        "title": "ExperimentCompareIn",
         "type": "object"
       },
       "ExternalAIConsentUpdate": {
@@ -2398,6 +3018,126 @@
           "revision"
         ],
         "title": "FindingOut",
+        "type": "object"
+      },
+      "FreshnessItem": {
+        "properties": {
+          "artifact_id": {
+            "title": "Artifact Id",
+            "type": "string"
+          },
+          "current_status": {
+            "title": "Current Status",
+            "type": "string"
+          },
+          "external_id": {
+            "title": "External Id",
+            "type": "string"
+          },
+          "freshness": {
+            "enum": [
+              "current",
+              "stale",
+              "invalidated",
+              "conflicting",
+              "missing",
+              "needs_human_review"
+            ],
+            "title": "Freshness",
+            "type": "string"
+          },
+          "freshness_reason": {
+            "title": "Freshness Reason",
+            "type": "string"
+          },
+          "kind": {
+            "title": "Kind",
+            "type": "string"
+          },
+          "last_updated": {
+            "format": "date-time",
+            "title": "Last Updated",
+            "type": "string"
+          },
+          "link_id": {
+            "title": "Link Id",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "requirement_code": {
+            "title": "Requirement Code",
+            "type": "string"
+          },
+          "requirement_version_id": {
+            "title": "Requirement Version Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "artifact_id",
+          "external_id",
+          "title",
+          "kind",
+          "provider",
+          "url",
+          "current_status",
+          "freshness",
+          "freshness_reason",
+          "last_updated",
+          "requirement_version_id",
+          "requirement_code",
+          "link_id"
+        ],
+        "title": "FreshnessItem",
+        "type": "object"
+      },
+      "FreshnessPageOut": {
+        "properties": {
+          "baseline_id": {
+            "title": "Baseline Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/FreshnessItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "baseline_id"
+        ],
+        "title": "FreshnessPageOut",
         "type": "object"
       },
       "GitHubConfigure": {
@@ -2891,6 +3631,40 @@
           "last_error"
         ],
         "title": "IntegrationReadiness",
+        "type": "object"
+      },
+      "InvestigationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "baseline_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Id"
+          },
+          "max_steps": {
+            "default": 6,
+            "maximum": 6.0,
+            "minimum": 1.0,
+            "title": "Max Steps",
+            "type": "integer"
+          },
+          "question": {
+            "maxLength": 2000,
+            "minLength": 10,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question"
+        ],
+        "title": "InvestigationRequest",
         "type": "object"
       },
       "JiraAutoSyncInput": {
@@ -4818,6 +5592,125 @@
         "title": "MilestoneOut",
         "type": "object"
       },
+      "NotificationOut": {
+        "properties": {
+          "category": {
+            "enum": [
+              "account_request",
+              "project_review",
+              "assigned_task",
+              "source_failure"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "dismissed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dismissed At"
+          },
+          "href": {
+            "title": "Href",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "read_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Read At"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "category",
+          "title",
+          "message",
+          "href",
+          "project_name",
+          "created_at",
+          "read_at",
+          "dismissed_at"
+        ],
+        "title": "NotificationOut",
+        "type": "object"
+      },
+      "NotificationPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unread_count": {
+            "title": "Unread Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "unread_count",
+          "page",
+          "page_size"
+        ],
+        "title": "NotificationPage",
+        "type": "object"
+      },
       "OperationOut": {
         "properties": {
           "attempts": {
@@ -5956,6 +6849,148 @@
         "title": "ProjectUpdate",
         "type": "object"
       },
+      "PromiseRow": {
+        "properties": {
+          "acceptance_criteria": {
+            "title": "Acceptance Criteria",
+            "type": "string"
+          },
+          "assessment": {
+            "enum": [
+              "supported",
+              "partially_supported",
+              "not_supported",
+              "unverified",
+              "contradictory_evidence",
+              "stale_evidence",
+              "needs_human_review"
+            ],
+            "title": "Assessment",
+            "type": "string"
+          },
+          "assessment_explanation": {
+            "title": "Assessment Explanation",
+            "type": "string"
+          },
+          "baseline_number": {
+            "title": "Baseline Number",
+            "type": "integer"
+          },
+          "content": {
+            "title": "Content",
+            "type": "string"
+          },
+          "delivery_finding_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Finding Id"
+          },
+          "delivery_run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Run Id"
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "requirement_code": {
+            "title": "Requirement Code",
+            "type": "string"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "requirement_version_id": {
+            "title": "Requirement Version Id",
+            "type": "string"
+          },
+          "source_document_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Document Id"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirement_id",
+          "requirement_code",
+          "requirement_version_id",
+          "title",
+          "content",
+          "acceptance_criteria",
+          "baseline_number",
+          "source_document_id",
+          "evidence",
+          "assessment",
+          "assessment_explanation",
+          "delivery_finding_id",
+          "delivery_run_id"
+        ],
+        "title": "PromiseRow",
+        "type": "object"
+      },
+      "PromiseVsRealityPage": {
+        "properties": {
+          "baseline_id": {
+            "title": "Baseline Id",
+            "type": "string"
+          },
+          "baseline_number": {
+            "title": "Baseline Number",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PromiseRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "baseline_id",
+          "baseline_number"
+        ],
+        "title": "PromiseVsRealityPage",
+        "type": "object"
+      },
       "PromptTemplateCreate": {
         "additionalProperties": false,
         "properties": {
@@ -6515,6 +7550,35 @@
           "last_sync_at"
         ],
         "title": "RecordOut",
+        "type": "object"
+      },
+      "RecoverableProject": {
+        "properties": {
+          "deleted_at": {
+            "format": "date-time",
+            "title": "Deleted At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_name": {
+            "title": "Owner Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "owner_name",
+          "deleted_at"
+        ],
+        "title": "RecoverableProject",
         "type": "object"
       },
       "RecoveryCreate": {
@@ -8024,13 +9088,26 @@
             "title": "Portfolio Assistant Access",
             "type": "boolean"
           },
+          "project_roles": {
+            "items": {
+              "enum": [
+                "lead",
+                "member",
+                "reviewer"
+              ],
+              "type": "string"
+            },
+            "title": "Project Roles",
+            "type": "array"
+          },
           "user": {
             "$ref": "#/components/schemas/UserOut"
           }
         },
         "required": [
           "user",
-          "csrf_token"
+          "csrf_token",
+          "project_roles"
         ],
         "title": "SessionOut",
         "type": "object"
@@ -8299,6 +9376,42 @@
         "title": "TaskInput",
         "type": "object"
       },
+      "TaskNameOut": {
+        "description": "Minimal task projection for dependency pickers. Much smaller than TaskOut.",
+        "properties": {
+          "archived": {
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "depends_on_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Depends On Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "archived",
+          "depends_on_id"
+        ],
+        "title": "TaskNameOut",
+        "type": "object"
+      },
       "TaskOut": {
         "properties": {
           "acceptance_criteria": {
@@ -8444,6 +9557,153 @@
         "title": "TeamMemberSummary",
         "type": "object"
       },
+      "TimelineEvent": {
+        "properties": {
+          "actor_display": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Display"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "detail_url": {
+            "default": "",
+            "title": "Detail Url",
+            "type": "string"
+          },
+          "event_id": {
+            "title": "Event Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "baseline_published",
+              "requirement_created",
+              "requirement_revised",
+              "requirement_approved",
+              "requirement_rejected",
+              "finding_confirmed",
+              "finding_dismissed",
+              "risk_opened",
+              "risk_resolved",
+              "risk_acknowledged",
+              "artifact_linked",
+              "artifact_link_accepted",
+              "artifact_link_rejected",
+              "delivery_analysis_run"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "new_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New State"
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "title": "Occurred At",
+            "type": "string"
+          },
+          "previous_state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous State"
+          },
+          "related_requirement_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Related Requirement Code"
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ref"
+          },
+          "target_id": {
+            "title": "Target Id",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "kind",
+          "title",
+          "occurred_at",
+          "target_id"
+        ],
+        "title": "TimelineEvent",
+        "type": "object"
+      },
+      "TimelinePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TimelineEvent"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page"
+        ],
+        "title": "TimelinePage",
+        "type": "object"
+      },
       "TraceabilityOut": {
         "properties": {
           "links": {
@@ -8463,6 +9723,116 @@
           "links"
         ],
         "title": "TraceabilityOut",
+        "type": "object"
+      },
+      "TraceabilityPageOut": {
+        "properties": {
+          "baseline_id": {
+            "title": "Baseline Id",
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TraceabilityRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "baseline_id"
+        ],
+        "title": "TraceabilityPageOut",
+        "type": "object"
+      },
+      "TraceabilityRow": {
+        "properties": {
+          "baseline_number": {
+            "title": "Baseline Number",
+            "type": "integer"
+          },
+          "evidence_gaps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Gaps",
+            "type": "array"
+          },
+          "implementation_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "title": "Implementation Evidence",
+            "type": "array"
+          },
+          "jira_issues": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Jira Issues",
+            "type": "array"
+          },
+          "requirement_code": {
+            "title": "Requirement Code",
+            "type": "string"
+          },
+          "requirement_id": {
+            "title": "Requirement Id",
+            "type": "string"
+          },
+          "requirement_version_id": {
+            "title": "Requirement Version Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "supported",
+              "partially_supported",
+              "not_supported",
+              "unverified",
+              "contradictory_evidence",
+              "stale_evidence",
+              "needs_human_review"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "verification_evidence": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceItem"
+            },
+            "title": "Verification Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "requirement_id",
+          "requirement_code",
+          "requirement_version_id",
+          "title",
+          "baseline_number",
+          "jira_issues",
+          "implementation_evidence",
+          "verification_evidence",
+          "status",
+          "evidence_gaps"
+        ],
+        "title": "TraceabilityRow",
         "type": "object"
       },
       "UpcomingMilestone": {
@@ -8658,6 +10028,18 @@
             "title": "Document Id",
             "type": "string"
           },
+          "extraction_metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extraction Metadata"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -8727,6 +10109,13 @@
             "title": "Activity",
             "type": "array"
           },
+          "assigned_tasks": {
+            "items": {
+              "$ref": "#/components/schemas/AssignedTask"
+            },
+            "title": "Assigned Tasks",
+            "type": "array"
+          },
           "attention": {
             "items": {
               "$ref": "#/components/schemas/AttentionItem"
@@ -8759,6 +10148,13 @@
             "title": "Project Count",
             "type": "integer"
           },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
           "proposed_risks": {
             "title": "Proposed Risks",
             "type": "integer"
@@ -8774,6 +10170,8 @@
         "required": [
           "project_count",
           "active_projects",
+          "projects",
+          "assigned_tasks",
           "clients",
           "upcoming_milestones",
           "pending_requirements",
@@ -8785,6 +10183,45 @@
         ],
         "title": "WorkspaceOverview",
         "type": "object"
+      },
+      "WorkspaceProject": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "admin",
+              "lead",
+              "member",
+              "reviewer"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "completed",
+              "archived"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "role"
+        ],
+        "title": "WorkspaceProject",
+        "type": "object"
       }
     }
   },
@@ -8794,6 +10231,62 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/admin/dashboard": {
+      "get": {
+        "operationId": "platform_dashboard_api_v1_admin_dashboard_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminDashboard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Platform Dashboard",
+        "tags": [
+          "Workspace"
+        ]
+      }
+    },
     "/api/v1/admin/users": {
       "get": {
         "operationId": "users_api_v1_admin_users_get",
@@ -9991,6 +11484,244 @@
         ]
       }
     },
+    "/api/v1/notifications": {
+      "get": {
+        "operationId": "list_notifications_api_v1_notifications_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "folder",
+            "required": false,
+            "schema": {
+              "default": "inbox",
+              "enum": [
+                "inbox",
+                "dismissed"
+              ],
+              "title": "Folder",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Notifications",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{notification_id}/dismiss": {
+      "post": {
+        "operationId": "dismiss_api_v1_notifications__notification_id__dismiss_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Dismiss",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{notification_id}/read": {
+      "post": {
+        "operationId": "mark_read_api_v1_notifications__notification_id__read_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Read",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{notification_id}/restore": {
+      "post": {
+        "operationId": "restore_api_v1_notifications__notification_id__restore_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Restore",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
+    "/api/v1/notifications/{notification_id}/unread": {
+      "post": {
+        "operationId": "mark_unread_api_v1_notifications__notification_id__unread_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "notification_id",
+            "required": true,
+            "schema": {
+              "title": "Notification Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Mark Unread",
+        "tags": [
+          "notifications"
+        ]
+      }
+    },
     "/api/v1/projects": {
       "get": {
         "operationId": "projects_api_v1_projects_get",
@@ -10345,6 +12076,176 @@
           }
         },
         "summary": "Inspector Runs",
+        "tags": [
+          "AI inspector"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai-inspector/adaptive-rag-search": {
+      "post": {
+        "operationId": "adaptive_rag_search_api_v1_projects__project_id__ai_inspector_adaptive_rag_search_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdaptiveRagSearchIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Adaptive Rag Search Api V1 Projects  Project Id  Ai Inspector Adaptive Rag Search Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Adaptive Rag Search",
+        "tags": [
+          "AI inspector"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai-inspector/findings/{finding_id}/claims": {
+      "get": {
+        "operationId": "get_claim_verification_api_v1_projects__project_id__ai_inspector_findings__finding_id__claims_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "finding_id",
+            "required": true,
+            "schema": {
+              "title": "Finding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Get Claim Verification Api V1 Projects  Project Id  Ai Inspector Findings  Finding Id  Claims Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Claim Verification",
+        "tags": [
+          "AI inspector"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/ai-inspector/findings/{finding_id}/claims/feedback": {
+      "post": {
+        "operationId": "submit_claim_feedback_api_v1_projects__project_id__ai_inspector_findings__finding_id__claims_feedback_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "finding_id",
+            "required": true,
+            "schema": {
+              "title": "Finding Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ClaimFeedbackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Submit Claim Feedback Api V1 Projects  Project Id  Ai Inspector Findings  Finding Id  Claims Feedback Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Claim Feedback",
         "tags": [
           "AI inspector"
         ]
@@ -11364,6 +13265,61 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/delivery-intelligence/investigate": {
+      "post": {
+        "description": "Run the controlled delivery investigation agent.\n\nRequires project lead access and external AI consent.\nAll tool calls are read-only and scoped to this project.",
+        "operationId": "investigate_delivery_api_v1_projects__project_id__delivery_intelligence_investigate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvestigationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Investigate Delivery Api V1 Projects  Project Id  Delivery Intelligence Investigate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Investigate Delivery",
+        "tags": [
+          "Delivery intelligence"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/delivery-intelligence/{run_id}": {
       "get": {
         "operationId": "detail_api_v1_projects__project_id__delivery_intelligence__run_id__get",
@@ -12338,6 +14294,61 @@
           }
         },
         "summary": "Create Snapshot",
+        "tags": [
+          "AI evaluation review"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/evaluation-snapshots/compare-experiments": {
+      "post": {
+        "description": "Compare multiple completed evaluation runs side-by-side.\n\nRequires project lead access.\nReturns metric tables for each run with an honest comparison summary.",
+        "operationId": "compare_evaluation_experiments_api_v1_projects__project_id__evaluation_snapshots_compare_experiments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentCompareIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Compare Evaluation Experiments Api V1 Projects  Project Id  Evaluation Snapshots Compare Experiments Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare Evaluation Experiments",
         "tags": [
           "AI evaluation review"
         ]
@@ -14832,6 +16843,482 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/promise-vs-reality/brief": {
+      "post": {
+        "description": "Generate a frozen executive brief snapshot from actual project records.",
+        "operationId": "executive_brief_api_v1_projects__project_id__promise_vs_reality_brief_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecutiveBriefCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutiveBriefOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Executive Brief",
+        "tags": [
+          "Promise vs. Reality"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/promise-vs-reality/comparison": {
+      "get": {
+        "description": "Paged requirement-by-requirement comparison with evidence and assessment.",
+        "operationId": "comparison_api_v1_projects__project_id__promise_vs_reality_comparison_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baseline_id",
+            "required": true,
+            "schema": {
+              "title": "Baseline Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromiseVsRealityPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Comparison",
+        "tags": [
+          "Promise vs. Reality"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/promise-vs-reality/freshness": {
+      "get": {
+        "description": "Evidence freshness status for every linked artifact in the baseline.",
+        "operationId": "evidence_freshness_api_v1_projects__project_id__promise_vs_reality_freshness_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baseline_id",
+            "required": true,
+            "schema": {
+              "title": "Baseline Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FreshnessPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Evidence Freshness",
+        "tags": [
+          "Promise vs. Reality"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/promise-vs-reality/radar": {
+      "get": {
+        "description": "Five delivery-dimension scores, each with a traceable calculation explanation.",
+        "operationId": "delivery_radar_api_v1_projects__project_id__promise_vs_reality_radar_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baseline_id",
+            "required": true,
+            "schema": {
+              "title": "Baseline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryRadar"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delivery Radar",
+        "tags": [
+          "Promise vs. Reality"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/promise-vs-reality/summary": {
+      "get": {
+        "description": "Project commitment summary: counts for a specific approved baseline.",
+        "operationId": "commitment_summary_api_v1_projects__project_id__promise_vs_reality_summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baseline_id",
+            "required": true,
+            "schema": {
+              "title": "Baseline Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommitmentSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Commitment Summary",
+        "tags": [
+          "Promise vs. Reality"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/promise-vs-reality/timeline": {
+      "get": {
+        "description": "Chronological scope change timeline from project audit events.",
+        "operationId": "scope_change_timeline_api_v1_projects__project_id__promise_vs_reality_timeline_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Event Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimelinePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Scope Change Timeline",
+        "tags": [
+          "Promise vs. Reality"
+        ]
+      }
+    },
+    "/api/v1/projects/{project_id}/promise-vs-reality/traceability": {
+      "get": {
+        "description": "Evidence traceability table: requirement \u2192 Jira \u2192 implementation \u2192 test.",
+        "operationId": "traceability_api_v1_projects__project_id__promise_vs_reality_traceability_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "baseline_id",
+            "required": true,
+            "schema": {
+              "title": "Baseline Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 120,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TraceabilityPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Traceability",
+        "tags": [
+          "Promise vs. Reality"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/prompt-templates": {
       "get": {
         "operationId": "prompt_templates_api_v1_projects__project_id__prompt_templates_get",
@@ -16791,6 +19278,53 @@
         ]
       }
     },
+    "/api/v1/projects/{project_id}/tasks/names": {
+      "get": {
+        "description": "Minimal task projection used by dependency pickers.\n\nReturns only id, title, archived, and depends_on_id for all tasks in the\nproject (up to 500). The payload is an order of magnitude smaller than the\nfull task list, which includes descriptions, acceptance_criteria, and all\nnumeric planning fields.",
+        "operationId": "task_names_api_v1_projects__project_id__tasks_names_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TaskNameOut"
+                  },
+                  "title": "Response Task Names Api V1 Projects  Project Id  Tasks Names Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Task Names",
+        "tags": [
+          "Agency planning"
+        ]
+      }
+    },
     "/api/v1/projects/{project_id}/tasks/{task_id}": {
       "put": {
         "operationId": "edit_task_api_v1_projects__project_id__tasks__task_id__put",
@@ -17440,6 +19974,21 @@
                 }
               ],
               "title": "Project Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "dashboard",
+              "enum": [
+                "dashboard",
+                "approvals",
+                "activity"
+              ],
+              "title": "View",
+              "type": "string"
             }
           }
         ],

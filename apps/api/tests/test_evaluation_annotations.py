@@ -1,8 +1,11 @@
 import hashlib
 import json
 
-from app.evaluation_datasets import evaluation_dataset_path
-from app.evaluation_snapshot_service import _completion_metrics, _retrieval_metrics
+from app.domains.evaluation.evaluation_datasets import evaluation_dataset_path
+from app.domains.evaluation.evaluation_snapshot_service import (
+    _completion_metrics,
+    _retrieval_metrics,
+)
 from app.models import Member
 from app.operation_models import Operation
 from test_grounded_analysis import authorized_baseline
@@ -463,7 +466,7 @@ def test_reviewer_disagreement_is_preserved_and_quality_metrics_are_withheld(
     assert agreement["relevance_disagreements"][0]["case_id"] == request_case["id"]
     assert agreement["adjudication_required_case_ids"] == [request_case["id"]]
     with database() as db:
-        from app.evaluation_models import EvaluationReviewerAnnotation
+        from app.domains.evaluation.evaluation_models import EvaluationReviewerAnnotation
         from sqlalchemy import select
 
         rows = list(

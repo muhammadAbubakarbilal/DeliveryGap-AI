@@ -5,6 +5,8 @@ temporary SQLite database for browser/API wiring checks only.
 """
 
 import os
+import re
+import shutil
 import sys
 import tempfile
 from pathlib import Path
@@ -17,6 +19,23 @@ from sqlalchemy.engine import make_url
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "apps" / "api"))
 os.chdir(root)
+from app.db.safety import (  # noqa: E402
+    DatabaseSafetyError,
+    assert_not_primary_production_database,
+)
+
+try:
+    assert_not_primary_production_database(
+        os.environ.get("TEST_DATABASE_URL"),
+        (
+            os.environ.get("DATABASE_URL"),
+            os.environ.get("DATABASE_URL_UNPOOLED"),
+        ),
+        root,
+    )
+except DatabaseSafetyError as exc:
+    raise SystemExit(str(exc)) from exc
+
 os.environ["APP_ENV"] = "test"
 os.environ["APP_ORIGIN"] = os.environ.get("PLAYWRIGHT_APP_ORIGIN", "http://127.0.0.1:3100")
 os.environ["COOKIE_SECURE"] = "false"
@@ -40,7 +59,7 @@ else:
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402
-from app.db import SessionLocal, engine  # noqa: E402
+from app.db.session import SessionLocal, engine  # noqa: E402
 from app.models import Member, Project, User  # noqa: E402
 from app.security import hasher  # noqa: E402
 
@@ -57,7 +76,17 @@ with SessionLocal() as db:
         display_name="Sam Rivera",
         password_hash=hasher.hash("smoke-only-password"),
     )
-    db.add_all([admin, reviewer])
+    lead = User(
+        email="lead@example.com",
+        display_name="Taylor Lead",
+        password_hash=hasher.hash("smoke-only-password"),
+    )
+    member = User(
+        email="member@example.com",
+        display_name="Jordan Member",
+        password_hash=hasher.hash("smoke-only-password"),
+    )
+    db.add_all([admin, reviewer, lead, member])
     db.flush()
     project = Project(
         name="ShopFlow Checkout",
@@ -74,9 +103,9 @@ with SessionLocal() as db:
     )
     db.commit()
 
+from app.domains.sources.source_storage import get_storage  # noqa: E402
+from app.jobs.source_jobs import run_parse  # noqa: E402
 from app.main import app  # noqa: E402
-from app.source_jobs import run_parse  # noqa: E402
-from app.source_storage import get_storage  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 
@@ -152,25 +181,28 @@ with TestClient(app, headers={"origin": os.environ["APP_ORIGIN"]}) as client:
 
 from app import (  # noqa: E402
     assistant_service,
-    delivery_intelligence_service,
-    evaluation_service,
-    evidence_discovery,
-    executive_report,
-    recovery_service,
-    requirement_quality_service,
     workflow_explanations,
 )
-from app.extraction import run_extraction  # noqa: E402
+from app.domains.delivery import delivery_intelligence_service  # noqa: E402
+from app.domains.evidence import evidence_discovery  # noqa: E402
+from app.domains.evaluation import evaluation_service  # noqa: E402
+from app.domains.reporting import executive_report  # noqa: E402
+from app.domains.recovery import recovery_service  # noqa: E402
+from app.domains.requirements import requirement_quality_service  # noqa: E402
+from app.domains.sources.extraction import run_extraction  # noqa: E402
+from app.domains.sources.source_models import ParseJob  # noqa: E402
 from app.grounded_analysis import DECOMPOSITION_PROMPT, run_analysis  # noqa: E402
-from app.operation_jobs import execute_with  # noqa: E402
+from app.jobs.operation_jobs import execute_with  # noqa: E402
 from app.operation_models import Operation  # noqa: E402
-from app.source_models import ParseJob  # noqa: E402
 from sqlalchemy import select  # noqa: E402
 
 # Test-only executor exercises durable DB commands without pretending to test Redis/RQ.
 stop_jobs = Event()
-fault_file = root / ".cache" / "playwright-provider-fault.json"
-fault_file.unlink(missing_ok=True)
+run_id = os.environ.get("PLAYWRIGHT_RUN_ID", "local")
+if re.fullmatch(r"[a-zA-Z0-9-]{1,80}", run_id) is None:
+    raise RuntimeError("PLAYWRIGHT_RUN_ID must contain only letters, digits, and hyphens")
+fault_dir = root / ".cache" / "playwright-provider-faults" / run_id
+fault_dir.mkdir(parents=True, exist_ok=True)
 
 
 def apply_provider_fault(kind):
@@ -180,24 +212,35 @@ def apply_provider_fault(kind):
 
     from app.ai_gateway import GatewayUnavailable
 
-    if not fault_file.exists():
-        return
-    fault = json.loads(fault_file.read_text(encoding="utf-8"))
-    if fault.get("kind") != kind:
-        return
-    if fault.get("action") == "fail":
-        fault_file.unlink(missing_ok=True)
-        raise GatewayUnavailable(
-            "Injected synthetic provider outage", category="temporarily_unavailable", retryable=True
-        )
-    if fault.get("action") == "pause":
-        deadline = time.monotonic() + 30
-        while time.monotonic() < deadline and not stop_jobs.wait(0.05):
-            try:
-                if json.loads(fault_file.read_text(encoding="utf-8")) != fault:
-                    return
-            except FileNotFoundError:
-                return
+    for fault_path in sorted(fault_dir.glob("*.json")):
+        try:
+            fault = json.loads(fault_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        if fault.get("kind") != kind:
+            continue
+        claimed_path = fault_path.with_name(f"{fault_path.stem}.claimed")
+        try:
+            with claimed_path.open("x", encoding="utf-8"):
+                pass
+        except FileExistsError:
+            continue
+        if fault.get("action") == "fail":
+            raise GatewayUnavailable(
+                "Injected synthetic provider outage",
+                category="temporarily_unavailable",
+                retryable=True,
+            )
+        if fault.get("action") == "pause":
+            release_path = fault_path.with_name(f"{fault_path.stem}.release")
+            done_path = fault_path.with_name(f"{fault_path.stem}.done")
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline and not stop_jobs.is_set():
+                if release_path.exists():
+                    break
+                stop_jobs.wait(0.05)
+            done_path.write_text("done", encoding="utf-8")
+            return
 
 
 def fixture_extraction(prompt):
@@ -569,8 +612,8 @@ try:
     )
 finally:
     stop_jobs.set()
-    fault_file.unlink(missing_ok=True)
-    job_thread.join(timeout=10)
+    job_thread.join()
+    shutil.rmtree(fault_dir, ignore_errors=True)
     engine.dispose()
     temporary.cleanup()
     if postgres_url:

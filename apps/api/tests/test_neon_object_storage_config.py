@@ -2,8 +2,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-from app import source_storage, storage_admin
+from app import storage_admin
 from app.config import Settings
+from app.domains.sources import source_storage
 from botocore.exceptions import ClientError
 
 

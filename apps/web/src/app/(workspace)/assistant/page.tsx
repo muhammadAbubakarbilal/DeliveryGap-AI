@@ -1,4 +1,4 @@
-import { ProjectDestination } from "@/components/project-destination";
+import { ProjectDestination } from "@/features/projects/project-destination";
 import { requireSession } from "@/lib/server-api";
 
 export default async function Assistant() {

@@ -61,7 +61,7 @@ No ANN index or migration was necessary for exact similarity queries over the bo
 - Monetary cost remains null. Token counts are provider-reported usage, not invoices; missing usage on embeddings or failed attempts is unknown, not zero.
 - A retrieval-only CLI mode allows ranking experiments without completion requests. Its behavior was verified offline.
 
-Code: [gateway](../apps/api/app/ai_gateway.py), [extraction](../apps/api/app/extraction.py), [evaluator](../apps/api/app/evaluation.py), [evaluation worker](../apps/api/app/evaluation_service.py), [manifest](../apps/api/app/experiment_manifest.py), [CLI](../scripts/evaluate_hybrid_analysis.py).
+Code: [gateway](../apps/api/app/ai_gateway.py), [extraction](../apps/api/app/domains/sources/extraction.py), [evaluator](../apps/api/app/domains/evaluation/evaluation.py), [evaluation worker](../apps/api/app/domains/evaluation/evaluation_service.py), [manifest](../apps/api/app/domains/evaluation/experiment_manifest.py), [CLI](../scripts/evaluate_hybrid_analysis.py).
 
 ## 4. Live classification experiments
 

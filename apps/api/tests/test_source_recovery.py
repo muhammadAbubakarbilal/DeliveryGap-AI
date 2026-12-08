@@ -1,12 +1,20 @@
 from datetime import timedelta
+from threading import Event, Thread
 from uuid import uuid4
 
 import pytest
+from app.domains.sources.source_models import (
+    DocumentVersion,
+    JobAttempt,
+    OutboxEvent,
+    ParseJob,
+    SourceSpan,
+)
+from app.domains.sources.source_parsers import InvalidSource, parse_original
+from app.domains.sources.source_storage import get_storage
+from app.jobs.source_jobs import dispatch, run_parse
 from app.main import app
 from app.models import now
-from app.source_jobs import dispatch, run_parse
-from app.source_models import DocumentVersion, JobAttempt, OutboxEvent, ParseJob, SourceSpan
-from app.source_storage import get_storage
 from sqlalchemy import func, select
 from test_foundation import create_project
 from test_sources import MemoryStorage
@@ -48,12 +56,38 @@ def test_redis_failure_duplicate_delivery_and_revoked_actor(client, login, datab
         assert db.get(ParseJob, source["job_id"]).attempts == 1
 
 
+def test_source_dispatch_only_enqueues_jobs_for_selected_project(
+    client, login, database, storage
+):
+    scoped_source = upload(client, login)
+    unrelated_source = upload(client, login)
+    with database() as db:
+        scoped_project_id = db.get_one(ParseJob, scoped_source["job_id"]).project_id
+        unrelated_project_id = db.get_one(ParseJob, unrelated_source["job_id"]).project_id
+    assert scoped_project_id != unrelated_project_id
+    deliveries = []
+
+    dispatch(
+        database,
+        lambda job_id, delivery_id: deliveries.append((job_id, delivery_id)),
+        project_id=scoped_project_id,
+    )
+
+    assert deliveries == [
+        (scoped_source["job_id"], f"parse-{scoped_source['job_id']}-0")
+    ]
+    with database() as db:
+        assert db.get_one(ParseJob, scoped_source["job_id"]).status == "queued"
+        assert db.get_one(ParseJob, unrelated_source["job_id"]).status == "queued"
+        assert db.get_one(OutboxEvent, unrelated_source["job_id"]).dispatched_at is None
+
+
 def test_empty_success_requires_manual_input_not_retry(
     client, login, database, storage, monkeypatch
 ):
     source = upload(client, login)
     monkeypatch.setattr(
-        "app.source_jobs.parse_original",
+        "app.jobs.source_jobs.parse_original",
         lambda *_: ([], "No extractable text; add a manual text version."),
     )
     run_parse(database, storage, source["job_id"])
@@ -65,6 +99,75 @@ def test_empty_success_requires_manual_input_not_retry(
         assert "manual" in version.warning
         path = f"/api/v1/projects/{job.project_id}/versions/{version.id}/retry"
     assert client.post(path, headers={"Idempotency-Key": "manual-is-not-retry"}).status_code == 409
+
+
+def test_parse_transitions_through_processing_to_ready(
+    client, login, database, storage, monkeypatch
+):
+    source = upload(client, login)
+    parsing = Event()
+    continue_parse = Event()
+
+    def blocked_parse(filename, content):
+        parsing.set()
+        if not continue_parse.wait(5):
+            raise TimeoutError("Test did not release the parser")
+        return parse_original(filename, content)
+
+    monkeypatch.setattr("app.jobs.source_jobs.parse_original", blocked_parse)
+    errors = []
+
+    def process():
+        try:
+            run_parse(database, storage, source["job_id"])
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = Thread(target=process)
+    worker.start()
+    try:
+        assert parsing.wait(5), "Parser worker did not begin"
+        with database() as db:
+            job = db.get_one(ParseJob, source["job_id"])
+            version = db.get_one(DocumentVersion, source["version_id"])
+            assert job.status == "running"
+            assert version.status == "processing"
+    finally:
+        continue_parse.set()
+        worker.join(5)
+
+    assert not worker.is_alive(), "Parser worker did not finish"
+    assert not errors
+    with database() as db:
+        assert db.get_one(ParseJob, source["job_id"]).status == "succeeded"
+        assert db.get_one(DocumentVersion, source["version_id"]).status == "ready"
+
+
+def test_permanent_parse_error_marks_source_failed_and_retryable(
+    client, login, database, storage, monkeypatch
+):
+    source = upload(client, login)
+
+    def fail_parse(*_args):
+        raise InvalidSource("Synthetic parser failure.")
+
+    monkeypatch.setattr("app.jobs.source_jobs.parse_original", fail_parse)
+    run_parse(database, storage, source["job_id"])
+
+    with database() as db:
+        job = db.get_one(ParseJob, source["job_id"])
+        version = db.get_one(DocumentVersion, source["version_id"])
+        assert job.status == "failed"
+        assert version.status == "failed"
+        assert job.error == "Synthetic parser failure."
+        project_id = job.project_id
+
+    retry = client.post(
+        f"/api/v1/projects/{project_id}/versions/{source['version_id']}/retry",
+        headers={"Idempotency-Key": "retry-permanent-parser-error"},
+    )
+    assert retry.status_code == 200, retry.text
+    assert retry.json()["status"] == "queued"
 
 
 def test_expired_attempt_is_fenced_and_recovered(client, login, database, storage):

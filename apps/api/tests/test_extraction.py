@@ -3,7 +3,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 import pytest
-from app.extraction import run_extraction, source_batches
+from app.domains.sources.extraction import run_extraction, source_batches
 from app.models import now
 from app.operation_models import Operation
 from fastapi import HTTPException
@@ -163,7 +163,7 @@ def test_later_batch_failure_leaves_no_partial_drafts(client, login, database):
 
 
 def test_dispatch_skips_leased_work_and_recovers_checkpoint(client, login, database, monkeypatch):
-    from app import operation_jobs
+    from app.jobs import operation_jobs
 
     base, body = prepared(client, login, database)
     operation_id = queue(client, base, body).json()["id"]

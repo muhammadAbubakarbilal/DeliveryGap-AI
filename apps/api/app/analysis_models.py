@@ -5,6 +5,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     String,
     Text,
@@ -12,7 +13,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db import Base
+from app.db.session import Base
 from app.models import new_id, now
 
 
@@ -54,7 +55,11 @@ class Finding(Base):
     ai_impact_explanation_status: Mapped[str] = mapped_column(String(24), default="not_requested")
     ai_impact_generation_warning: Mapped[str | None] = mapped_column(Text)
     ai_impact_operation_id: Mapped[str | None] = mapped_column(String(36))
+    # Claim-level verification columns (populated after grounded analysis).
+    claim_verification_status: Mapped[str | None] = mapped_column(String(32))
+    claim_policy_warning: Mapped[str | None] = mapped_column(Text)
     __table_args__ = (
+        Index("ix_findings_run_id", "run_id"),
         ForeignKeyConstraint(
             ["project_id", "requirement_version_id"],
             ["requirement_versions.project_id", "requirement_versions.id"],

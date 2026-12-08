@@ -1,16 +1,81 @@
+import ast
+import importlib
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 from alembic import command
 from alembic.config import Config
-from app.db import Base
-from app.evaluation_models import EvaluationAnnotation, EvaluationReviewerAnnotation
-from app.models import Project, User
+from app.db.session import Base
+from app.domains.evaluation.evaluation_models import (
+    EvaluationAnnotation,
+    EvaluationReviewerAnnotation,
+)
+from app.models import AuditEvent, Project, User
 from app.operation_models import Operation
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+
+
+def test_alembic_environment_registers_every_mapped_model_module():
+    app_directory = Path(__file__).resolve().parents[1] / "app"
+    env_path = Path(__file__).resolve().parents[1] / "alembic" / "env.py"
+    model_modules = set()
+
+    for module_path in app_directory.rglob("*.py"):
+        tree = ast.parse(module_path.read_text(encoding="utf-8"))
+        imports_base = any(
+            isinstance(node, ast.ImportFrom)
+            and node.module == "app.db.session"
+            and any(name.name == "Base" for name in node.names)
+            for node in ast.walk(tree)
+        )
+        declares_table = any(
+            isinstance(node, (ast.Assign, ast.AnnAssign))
+            and any(
+                isinstance(target, ast.Name) and target.id == "__tablename__"
+                for target in (
+                    node.targets if isinstance(node, ast.Assign) else [node.target]
+                )
+            )
+            for node in ast.walk(tree)
+        )
+        if imports_base and declares_table:
+            module_parts = module_path.relative_to(app_directory).with_suffix("").parts
+            model_modules.add(".".join(("app", *module_parts)))
+
+    env_tree = ast.parse(env_path.read_text(encoding="utf-8"))
+    registered_modules = set()
+    for node in ast.walk(env_tree):
+        if not isinstance(node, ast.ImportFrom) or node.module is None:
+            continue
+        if node.module == "app":
+            registered_modules.update(f"app.{name.name}" for name in node.names)
+        elif node.module.startswith("app."):
+            registered_modules.update(f"{node.module}.{name.name}" for name in node.names)
+    imports_shared_base = any(
+        isinstance(node, ast.ImportFrom)
+        and node.module == "app.db.session"
+        and any(name.name == "Base" for name in node.names)
+        for node in ast.walk(env_tree)
+    )
+    targets_shared_metadata = any(
+        isinstance(node, ast.Attribute)
+        and node.attr == "metadata"
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "Base"
+        for node in ast.walk(env_tree)
+    )
+
+    assert model_modules
+    assert model_modules <= registered_modules
+    assert imports_shared_base
+    assert targets_shared_metadata
+
+    for module_name in model_modules:
+        importlib.import_module(module_name)
+    assert {"claim_verifications", "claim_feedback"} <= Base.metadata.tables.keys()
 
 
 def test_schema_reconciliation_restores_missing_0040_tables():
@@ -87,6 +152,90 @@ def test_schema_reconciliation_restores_missing_0040_tables():
             assert not (target_tables & set(inspect(connection).get_table_names()))
             assert connection.scalar(text("SELECT count(*) FROM users")) == 1
             assert connection.scalar(text("SELECT count(*) FROM projects")) == 1
+    finally:
+        engine.dispose()
+
+
+def test_notification_migration_backfills_only_pending_signup_requests():
+    engine = create_engine("sqlite://")
+    root = Path(__file__).resolve().parents[3]
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "apps/api/alembic"))
+    try:
+        with engine.begin() as connection:
+            config.attributes["connection"] = connection
+            command.upgrade(config, "0051")
+            with Session(connection) as db:
+                db.add_all(
+                    [
+                        User(
+                            id="notify-admin",
+                            email="notify-admin@example.com",
+                            display_name="Admin",
+                            password_hash="unused",
+                            is_admin=True,
+                        ),
+                        User(
+                            id="notify-pending",
+                            email="notify-pending@example.com",
+                            display_name="Pending",
+                            password_hash="unused",
+                            is_active=False,
+                        ),
+                        User(
+                            id="notify-disabled",
+                            email="notify-disabled@example.com",
+                            display_name="Disabled",
+                            password_hash="unused",
+                            is_active=False,
+                        ),
+                        User(
+                            id="notify-active",
+                            email="notify-active@example.com",
+                            display_name="Active",
+                            password_hash="unused",
+                        ),
+                    ]
+                )
+                db.flush()
+                db.add_all(
+                    [
+                        AuditEvent(
+                            actor_id="notify-pending",
+                            event_type="user.signup_requested",
+                            target_id="notify-pending",
+                            details={},
+                        ),
+                        AuditEvent(
+                            actor_id="notify-disabled",
+                            event_type="user.signup_requested",
+                            target_id="notify-disabled",
+                            details={},
+                        ),
+                        AuditEvent(
+                            actor_id="notify-admin",
+                            event_type="user.status_changed",
+                            target_id="notify-disabled",
+                            details={"is_active": False},
+                        ),
+                        AuditEvent(
+                            actor_id="notify-active",
+                            event_type="user.signup_requested",
+                            target_id="notify-active",
+                            details={},
+                        ),
+                    ]
+                )
+                db.commit()
+            command.upgrade(config, "0052")
+            rows = connection.execute(
+                text("SELECT user_id, event_key FROM notifications")
+            ).all()
+            assert rows == [
+                ("notify-admin", "user.signup_requested:notify-pending")
+            ]
+            command.downgrade(config, "0051")
+            assert "notifications" not in inspect(connection).get_table_names()
     finally:
         engine.dispose()
 

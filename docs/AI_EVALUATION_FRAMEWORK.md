@@ -2,7 +2,7 @@
 
 ## Existing implementation
 
-The framework is implemented in `apps/api/app/evaluation.py` and executed through the project evaluation API and worker.
+The framework is implemented in `apps/api/app/domains/evaluation/evaluation.py` and executed through the project evaluation API and worker.
 
 It supports:
 

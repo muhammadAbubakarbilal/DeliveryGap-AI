@@ -17,12 +17,10 @@ from sqlalchemy.sql import Select
 
 from app.ai_gateway import GatewayUnavailable, get_ai_provider
 from app.analysis_models import AnalysisRun, Finding
+from app.claim_models import ClaimVerification
+from app.domains.analysis.claim_verification import apply_grounded_policy, verify_finding
 from app.commands import lock_write, remember, replay
 from app.config import get_settings
-from app.extraction import permitted
-from app.models import Project, User, new_id, now
-from app.operation_models import Operation
-from app.operation_schemas import OperationOut
 from app.requirement_models import (
     Baseline,
     BaselineItem,
@@ -30,6 +28,10 @@ from app.requirement_models import (
     RequirementEmbedding,
     RequirementVersion,
 )
+from app.domains.sources.extraction import permitted
+from app.models import Project, User, new_id, now
+from app.operation_models import Operation
+from app.operation_schemas import OperationOut
 from app.security import Principal, audit, aware
 
 PROMPT = """Compare the change request with the supplied approved baseline evidence.
@@ -493,7 +495,7 @@ def validate_citations(
 def enqueue(
     db: Session, auth: Principal, project: str, body: GroundedCreate, key: str
 ) -> OperationOut:
-    from app.integration_access import require_retrieval
+    from app.domains.integrations.integration_access import require_retrieval
 
     lock_write(db, auth, project)
     require_retrieval(db, project)
@@ -588,6 +590,7 @@ def run_analysis(
         "context_construction": 0.0,
         "classification": 0.0,
         "citation_validation": 0.0,
+        "claim_verification": 0.0,
         "persistence": 0.0,
     }
     with factory() as db:
@@ -1077,6 +1080,8 @@ def run_analysis(
         diagnostics = []
         request_results = []
         all_candidates: list[dict[str, object]] = []
+        # Track findings by request index for claim verification (avoid re-query).
+        findings_by_index: dict[int, Finding] = {}
         for index, span in enumerate(spans):
             candidates = candidates_by_request.get(index, [])
             all_candidates.extend({"request_index": index, **candidate} for candidate in candidates)
@@ -1103,28 +1108,29 @@ def run_analysis(
             citation_validation_ms = (perf_counter() - validation_started) * 1000
             stage_ms["citation_validation"] += citation_validation_ms
             quote_start = span.text.find(proposal.input_quote) if input_cited else -1
-            db.add(
-                Finding(
-                    project_id=project_id,
-                    run_id=run.id,
-                    request_index=index,
-                    classification=proposal.classification if valid else "INSUFFICIENT_EVIDENCE",
-                    summary=proposal.summary
-                    if valid
-                    else "Citation validation failed; human clarification is required.",
-                    requirement_version_id=proposal.requirement_version_id
-                    if valid and cited
-                    else None,
-                    evidence_quote=proposal.evidence_quote if valid and cited else None,
-                    input_quote=proposal.input_quote if input_cited else None,
-                    input_span_start=span.start + quote_start if quote_start >= 0 else None,
-                    input_span_end=(
-                        span.start + quote_start + len(proposal.input_quote)
-                        if quote_start >= 0
-                        else None
-                    ),
-                )
+            new_finding = Finding(
+                project_id=project_id,
+                run_id=run.id,
+                request_index=index,
+                classification=proposal.classification if valid else "INSUFFICIENT_EVIDENCE",
+                summary=proposal.summary
+                if valid
+                else "Citation validation failed; human clarification is required.",
+                requirement_version_id=proposal.requirement_version_id
+                if valid and cited
+                else None,
+                evidence_quote=proposal.evidence_quote if valid and cited else None,
+                input_quote=proposal.input_quote if input_cited else None,
+                input_span_start=span.start + quote_start if quote_start >= 0 else None,
+                input_span_end=(
+                    span.start + quote_start + len(proposal.input_quote)
+                    if quote_start >= 0
+                    else None
+                ),
             )
+            db.add(new_finding)
+            db.flush()  # allocate Finding.id before claim verification needs it
+            findings_by_index[index] = new_finding
             diagnostics.append(
                 {
                     "request_index": index,
@@ -1178,6 +1184,10 @@ def run_analysis(
                     "citation_valid": valid,
                 }
             )
+        # Persist generated findings before claim verification creates its
+        # finding-scoped rows. The final commit remains the transaction boundary
+        # for the analysis operation and ClaimVerification records.
+        db.flush()
         model_metadata = {
             "provider": provider_name,
             "completion_model": completion_model,
@@ -1236,6 +1246,105 @@ def run_analysis(
                 "Model quality has not been evaluated on human-reviewed held-out data."
             ),
         }
+        # --- Claim-level verification (post-generation, pre-commit) ---
+        # Run against each successfully generated finding using a structured provider.
+        # This is a best-effort step: a failure here does not roll back the analysis.
+        claim_verification_summary: list[dict[str, object]] = []
+        if structured_provider is not None and proposals_by_request:
+            for index, span in enumerate(spans):
+                if index in failures or index not in proposals_by_request:
+                    continue
+                proposal = proposals_by_request[index]
+                candidates = candidates_by_request.get(index, [])
+                # Build evidence items for verification.
+                evidence_for_verification = [
+                    {
+                        "id": str(c["id"]),
+                        "source_quote": str(c.get("source_quote") or ""),
+                        "content": str(c.get("content") or ""),
+                    }
+                    for c in candidates
+                    if c.get("source_quote") or c.get("content")
+                ]
+                summary_text = (
+                    proposal.summary if proposal.classification != "INSUFFICIENT_EVIDENCE"
+                    else ""
+                )
+                # Use the tracked Finding directly (no re-query needed).
+                finding = findings_by_index.get(index)
+                if finding is None or not summary_text:
+                    claim_verification_summary.append(
+                        {"request_index": index, "status": "skipped"}
+                    )
+                    continue
+                try:
+                    verification = verify_finding(
+                        summary_text,
+                        evidence_for_verification,
+                        structured_provider,
+                        # Use a simple True check here: we're in the commit phase after
+                        # lease_until has been cleared. The external can_continue() check
+                        # would always return False at this point (lease_until is None).
+                        # Claim verification is best-effort post-processing; it cannot
+                        # be cancelled by external signals at this stage.
+                        lambda: True,
+                    )
+                    # Only persist a ClaimVerification if the pipeline actually ran.
+                    if verification.get("status") in {"skipped", None}:
+                        claim_verification_summary.append(
+                            {"request_index": index, "status": "skipped"}
+                        )
+                        continue
+                    _, policy_warning = apply_grounded_policy(
+                        finding.classification,
+                        summary_text,
+                        verification,
+                    )
+                    cv = ClaimVerification(
+                        project_id=project_id,
+                        finding_id=finding.id,
+                        run_id=run.id,
+                        status=str(verification.get("status", "error")),
+                        claim_count=int(verification.get("claim_count") or 0),
+                        supported_count=int(verification.get("supported_count") or 0),
+                        contradicted_count=int(verification.get("contradicted_count") or 0),
+                        unsupported_count=int(verification.get("unsupported_count") or 0),
+                        has_contradiction=bool(verification.get("has_contradiction")),
+                        policy_warning=policy_warning,
+                        result=verification,
+                    )
+                    # Use no_autoflush to avoid FK ordering issues with the
+                    # Finding row that was flushed but not yet committed.
+                    with db.no_autoflush:
+                        db.add(cv)
+                    # Note: We don't update finding.claim_verification_status here because
+                    # the Finding was flushed earlier in the same session and an UPDATE
+                    # in the same transaction can cause StaleDataError in some SQLAlchemy
+                    # configurations. The status is fully available via ClaimVerification.
+                    claim_verification_summary.append(
+                        {
+                            "request_index": index,
+                            "status": verification.get("status"),
+                            "claim_count": verification.get("claim_count"),
+                            "has_contradiction": verification.get("has_contradiction"),
+                            "policy_warning": policy_warning,
+                            "total_latency_ms": verification.get("total_latency_ms"),
+                        }
+                    )
+                except Exception:
+                    # Never block the analysis on a claim verification failure.
+                    claim_verification_summary.append(
+                        {"request_index": index, "status": "error"}
+                    )
+
+        if claim_verification_summary:
+            op.result["claim_verification"] = claim_verification_summary
+        # Update stage timings to include claim_verification.
+        stage_ms["claim_verification"] = sum(
+            float(item.get("total_latency_ms") or 0.0) for item in claim_verification_summary
+        )
+        # --- end claim verification ---
+
         stage_ms["persistence"] += (perf_counter() - persistence_started) * 1000
         op.result["stage_timings_ms"] = {key: round(value, 3) for key, value in stage_ms.items()}
         op.result["trace_stages"] = [

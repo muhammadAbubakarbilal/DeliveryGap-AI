@@ -3,12 +3,12 @@ from uuid import uuid4
 
 import pytest
 from app.ai_gateway import GatewayUnavailable
-from app.operation_jobs import execute_with
-from app.requirement_quality_models import (
+from app.domains.requirements.requirement_quality_models import (
     RequirementQualityFinding,
     RequirementQualityReviewEvent,
     RequirementQualityRun,
 )
+from app.jobs.operation_jobs import execute_with
 from sqlalchemy import select
 from test_foundation import create_project
 
@@ -80,7 +80,8 @@ def test_requirement_quality_api_provider_validation_persistence_and_review(
             )
 
     monkeypatch.setattr(
-        "app.requirement_quality_service.get_ai_provider", lambda _provider: FakeProvider()
+        "app.domains.requirements.requirement_quality_service.get_ai_provider",
+        lambda _provider: FakeProvider(),
     )
     execute_with(database, operation_id)
     execute_with(database, operation_id)

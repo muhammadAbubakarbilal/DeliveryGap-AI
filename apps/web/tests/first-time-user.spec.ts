@@ -9,7 +9,7 @@ test("first-time project manager reaches a clear setup action", async ({ page, b
   });
   expect(login.status()).toBe(200);
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Platform overview", exact: true })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Decisions and follow-ups", exact: true })).toBeVisible();
 
   await page.goto("/projects");
@@ -31,9 +31,10 @@ test("first-time project manager reaches a clear setup action", async ({ page, b
   await expect(page.getByRole("heading", { name: "Assign project evidence sources", exact: true })).toBeVisible();
   await expect(page.getByText("Agreed scope", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Delivery evidence", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Delivery risk", { exact: true }).first()).toBeVisible();
-  await page.getByText("Project sources and connections", { exact: true }).click();
-  await expect(page.getByRole("link", { name: "Manage source assignments" })).toBeVisible();
+  await expect(page.getByText("Change reviews", { exact: true }).first()).toBeVisible();
+  await page.getByText("Source connections and processing", { exact: true }).click();
+  await expect(page.getByRole("link", { name: "Manage source assignments →", exact: true }).first()).toBeVisible();
+  await page.getByText("First-project setup guide", { exact: true }).click();
   await expect(page.getByRole("heading", { name: "Set up this project", exact: true })).toBeVisible();
   await expect(page.getByText("Assign approved sources", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Confirm the agreed scope", { exact: true }).first()).toBeVisible();

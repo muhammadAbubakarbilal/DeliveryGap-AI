@@ -7,10 +7,10 @@ from typing import Annotated
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, HTTPException, Request
-from sqlalchemy import select
+from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
-from app.db import get_db
+from app.db.session import get_db
 from app.models import AuditEvent, LoginSession, Member, Project, User
 
 hasher = PasswordHasher()
@@ -103,18 +103,26 @@ def audit(
             details=details,
         )
     )
+    from app.domains.notifications.notification_service import notify_from_audit
+
+    notify_from_audit(db, user.id, event, target, project_id, details)
 
 
 def project_access(
     db: Session, principal: Principal, project_id: str, write: bool = False
 ) -> tuple[Project, str]:
-    project = db.get(Project, project_id)
-    member = db.get(Member, (project_id, principal.user.id))
-    if (
-        not project
-        or project.deleted_at is not None
-        or (not member and not principal.user.is_admin)
-    ):
+    row = db.execute(
+        select(Project, Member)
+        .outerjoin(
+            Member,
+            and_(Member.project_id == Project.id, Member.user_id == principal.user.id),
+        )
+        .where(Project.id == project_id)
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(404, "Project not found")
+    project, member = row
+    if project.deleted_at is not None or (not member and not principal.user.is_admin):
         raise HTTPException(404, "Project not found")
     if not member:
         audit(db, principal.user, "admin.project_access", project_id, project_id)

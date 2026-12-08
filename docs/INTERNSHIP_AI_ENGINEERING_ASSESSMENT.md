@@ -70,7 +70,7 @@ The 36 unearned points should not be interpreted as a forecast of improvement.
 | `& '.venv/Scripts/python.exe' -m pytest apps/api/tests/test_ai_gateway.py apps/api/tests/test_extraction.py apps/api/tests/test_grounded_analysis.py apps/api/tests/test_evaluation.py apps/api/tests/test_evaluation_jobs.py -q` | 44 passed; one Starlette deprecation warning | Real software tests; HTTP responses/completions/embeddings are mocked or injected |
 | `node scripts/validate-evaluation-fixtures.mjs` | 15 development cases and 5 anchors validated | Structural correctness only; human review pending |
 | `& '.venv/Scripts/python.exe' -m ruff check apps/api scripts` | Passed | Static lint |
-| `& '.venv/Scripts/python.exe' -m ruff format --check apps/api scripts` | Failed: 1 file would change, 97 already formatted | [evaluation_service.py](../apps/api/app/evaluation_service.py#L129), formatting only; left unchanged |
+| `& '.venv/Scripts/python.exe' -m ruff format --check apps/api scripts` | Failed: 1 file would change, 97 already formatted | [evaluation_service.py](../apps/api/app/domains/evaluation/evaluation_service.py#L129), formatting only; left unchanged |
 | `& '.venv/Scripts/python.exe' -m mypy` | Passed, 47 source files | Static backend typing |
 
 Earlier execution in this same conversation, before this read-only assessment, recorded
@@ -112,10 +112,10 @@ result artifact was verified in this assessment.
 
 ### 1. Real LLM-based requirement extraction — high gap
 
-**Source/functions:** [extraction.py](../apps/api/app/extraction.py#L52):
+**Source/functions:** [extraction.py](../apps/api/app/domains/sources/extraction.py#L52):
 `source_batches`, `enqueue`, `run_extraction`;
 [ai_gateway.py](../apps/api/app/ai_gateway.py#L57): `NeonGateway.complete`,
-`GeminiGateway.complete`; [operation_jobs.py](../apps/api/app/operation_jobs.py#L35):
+`GeminiGateway.complete`; [operation_jobs.py](../apps/api/app/jobs/operation_jobs.py#L35):
 worker dispatch.
 
 **Implemented:** queued provider-backed extraction; frozen source, prompt and model
@@ -138,12 +138,12 @@ A provider adapter and successful fixture extraction do not establish model extr
 
 ### 2. Parsing, chunking, source provenance — medium gap
 
-**Source/functions:** [source_parsers.py](../apps/api/app/source_parsers.py#L32):
+**Source/functions:** [source_parsers.py](../apps/api/app/domains/sources/source_parsers.py#L32):
 `validate_original`, `parse_original`;
-[source_jobs.py](../apps/api/app/source_jobs.py#L58): `run_parse`;
-[source_models.py](../apps/api/app/source_models.py#L34):
+[source_jobs.py](../apps/api/app/jobs/source_jobs.py#L58): `run_parse`;
+[source_models.py](../apps/api/app/domains/sources/source_models.py#L34):
 `DocumentVersion`, `SourceSpan`, `DocumentChunk`;
-[extraction.source_batches](../apps/api/app/extraction.py#L52).
+[extraction.source_batches](../apps/api/app/domains/sources/extraction.py#L52).
 
 **Implemented:** PDF pages, DOCX body/table paragraphs, UTF-8 TXT/Markdown lines;
 private immutable originals, SHA-256 checks, locators and span-relative character offsets.
@@ -227,12 +227,12 @@ and retain cases where fusion loses. Do not describe RRF scores as confidence pr
 
 **Source/functions:** [decompose_request](../apps/api/app/grounded_analysis.py#L109),
 [run_analysis](../apps/api/app/grounded_analysis.py#L388),
-[analysis routes](../apps/api/app/analysis_routes.py).
+[analysis routes](../apps/api/app/domains/analysis/analysis_routes.py).
 **Implemented:** up to ten exact ordered, non-overlapping Unicode spans; approved
 baseline/project filtering; hybrid evidence; five-class proposals; no-evidence fallback;
 non-actionable success and per-segment partial outcomes.
 
-**Mocks/fixtures:** [analysis_service.classify](../apps/api/app/analysis_service.py#L21)
+**Mocks/fixtures:** [analysis_service.classify](../apps/api/app/domains/analysis/analysis_service.py#L21)
 is an exact currency fixture, not the general classifier. Manual proposals are user labels.
 Browser and worker tests inject model outputs.
 
@@ -247,7 +247,7 @@ especially plausible but irrelevant passages and missing policy.
 
 ### 7. Structured output validation — medium gap
 
-**Source/functions:** [Extracted/Proposal](../apps/api/app/extraction.py#L39),
+**Source/functions:** [Extracted/Proposal](../apps/api/app/domains/sources/extraction.py#L39),
 [Output/RequestDecomposition](../apps/api/app/grounded_analysis.py#L81),
 gateway `complete` methods.
 
@@ -267,10 +267,10 @@ Only add bounded repair if evidence justifies it.
 
 ### 8. Citation validation and hallucination mitigation — high gap
 
-**Source/functions:** [extraction validation](../apps/api/app/extraction.py#L214),
+**Source/functions:** [extraction validation](../apps/api/app/domains/sources/extraction.py#L214),
 [validate_citations](../apps/api/app/grounded_analysis.py#L293),
 [final finding persistence](../apps/api/app/grounded_analysis.py#L758),
-[requirement check_source](../apps/api/app/requirement_service.py#L134).
+[requirement check_source](../apps/api/app/domains/requirements/requirement_service.py#L134).
 
 **Implemented:** exact supplied passage/quote membership; candidate requirement ID checks;
 input-quote checks; invalid classification citations downgrade to INSUFFICIENT_EVIDENCE,
@@ -289,9 +289,9 @@ Do not market substring checks as eliminating hallucination.
 
 ### 9. Human review and approval — low gap
 
-**Source/functions:** [requirement review](../apps/api/app/requirement_service.py#L220),
-[publish](../apps/api/app/requirement_service.py#L377),
-[finding decide](../apps/api/app/analysis_service.py#L116);
+**Source/functions:** [requirement review](../apps/api/app/domains/requirements/requirement_service.py#L220),
+[publish](../apps/api/app/domains/requirements/requirement_service.py#L377),
+[finding decide](../apps/api/app/domains/analysis/analysis_service.py#L116);
 [review/baseline models](../apps/api/app/requirement_models.py#L117).
 
 **Implemented:** cited drafts, lead-controlled approval, immutable published revisions,
@@ -310,7 +310,7 @@ seeded approvals an independent labeling exercise.
 ### 10. Evaluation datasets and metrics — critical gap
 
 **Source/functions:** [shopflow-v1.json](../datasets/eval/shopflow-v1.json),
-[evaluation.py](../apps/api/app/evaluation.py#L44): classification/retrieval/abstention
+[evaluation.py](../apps/api/app/domains/evaluation/evaluation.py#L44): classification/retrieval/abstention
 metrics, `_human_reviewed_held_out`, `evaluate_fixture`;
 [fixture validator](../scripts/validate-evaluation-fixtures.mjs).
 
@@ -332,9 +332,9 @@ actually reviewed. See [evaluation plan](./AI_EVALUATION_PLAN.md) for a feasible
 ### 11. Failure handling and prompt-injection defenses — high gap
 
 **Source/functions:** [gateway retry](../apps/api/app/ai_gateway.py#L42),
-[extraction worker](../apps/api/app/extraction.py#L155),
+[extraction worker](../apps/api/app/domains/sources/extraction.py#L155),
 [grounded worker](../apps/api/app/grounded_analysis.py#L388),
-[source recovery](../apps/api/app/source_jobs.py#L173), prompt constants in extraction/analysis.
+[source recovery](../apps/api/app/jobs/source_jobs.py#L173), prompt constants in extraction/analysis.
 
 **Implemented:** three bounded HTTP attempts for selected retryable statuses; capped delay,
 45-second HTTP timeout, worker leases/fences, consent/membership rechecks, idempotency,
@@ -355,8 +355,8 @@ valid-but-misleading quotes; measure failure categories without claiming immunit
 ### 12. Latency, cost and model observability — medium gap
 
 **Source/functions:** [analysis timing](../apps/api/app/grounded_analysis.py#L388),
-[extraction timing](../apps/api/app/extraction.py#L210),
-[evaluation latency summary](../apps/api/app/evaluation.py#L141),
+[extraction timing](../apps/api/app/domains/sources/extraction.py#L210),
+[evaluation latency summary](../apps/api/app/domains/evaluation/evaluation.py#L141),
 [AI inspector](../apps/web/src/components/grounded-analysis.tsx#L150).
 
 **Implemented:** worker/stage durations, model names, rankings, hashes, evaluation latency
@@ -372,10 +372,10 @@ Separate cold/warm cache and successful/failed latency samples.
 
 ### 13. Reproducible experiments/configuration versioning — high gap
 
-**Source/functions:** [extraction enqueue](../apps/api/app/extraction.py#L70),
+**Source/functions:** [extraction enqueue](../apps/api/app/domains/sources/extraction.py#L70),
 [analysis enqueue](../apps/api/app/grounded_analysis.py#L319),
-[evaluation worker](../apps/api/app/evaluation_service.py#L33),
-[evaluate_fixture](../apps/api/app/evaluation.py#L219).
+[evaluation worker](../apps/api/app/domains/evaluation/evaluation_service.py#L33),
+[evaluate_fixture](../apps/api/app/domains/evaluation/evaluation.py#L219).
 
 **Implemented:** source/input/config hashes, provider/model identifiers, prompt hashes,
 retrieval parameters and dataset hashes. Extraction stores and uses its prompt template.
@@ -393,11 +393,11 @@ temperature zero do not guarantee identical outputs.
 
 ### 14. End-to-end real-model functionality — critical gap
 
-**Source/functions:** [operation dispatch](../apps/api/app/operation_jobs.py),
+**Source/functions:** [operation dispatch](../apps/api/app/jobs/operation_jobs.py),
 [local worker](../scripts/local_worker.py),
-[extraction](../apps/api/app/extraction.py),
+[extraction](../apps/api/app/domains/sources/extraction.py),
 [analysis](../apps/api/app/grounded_analysis.py),
-[report service](../apps/api/app/report_service.py).
+[report service](../apps/api/app/domains/reporting/report_service.py).
 **Implemented:** connected routes/workers and an optional external-model path exist.
 **Mocks/fixtures:** browser API explicitly substitutes providers; complete showcase is manual.
 

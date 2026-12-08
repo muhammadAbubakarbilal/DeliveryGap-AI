@@ -1,10 +1,10 @@
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
+from app.domains.sources.source_storage import get_storage
+from app.jobs.source_jobs import run_parse
 from app.main import app
-from app.models import AuditEvent, LoginSession
-from app.source_jobs import run_parse
-from app.source_storage import get_storage
+from app.models import AuditEvent, LoginSession, Project, now
 from sqlalchemy import select
 
 
@@ -329,6 +329,33 @@ def test_soft_project_deletion_is_confirmed_authorized_and_isolated(client, logi
     assert restored.json()["id"] == project_a["id"]
     assert restored.json()["status"] == "active"
     assert client.get(path_b).status_code == 200
+
+
+def test_unassigned_owner_cannot_restore_deleted_project_without_access(client, login, database):
+    with database() as db:
+        db.add(
+            Project(
+                id="unassigned-owner-project",
+                name="Unassigned owner project",
+                owner_id="lead",
+                status="archived",
+                deleted_at=now(),
+            )
+        )
+        db.commit()
+
+    login("lead")
+    denied = client.post("/api/v1/projects/unassigned-owner-project/restore")
+    assert denied.status_code == 404
+    with database() as db:
+        project = db.get(Project, "unassigned-owner-project")
+        assert project is not None
+        assert project.deleted_at is not None
+
+    login("admin")
+    restored = client.post("/api/v1/projects/unassigned-owner-project/restore")
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["status"] == "active"
 
 
 def test_external_ai_consent_is_lead_controlled_audited_and_revocable(client, login, database):

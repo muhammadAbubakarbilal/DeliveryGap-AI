@@ -345,3 +345,102 @@ def test_task_and_milestone_archive_restore_is_audited_and_versioned(client, log
         "milestone.archived",
         "milestone.restored",
     } <= lifecycle_events
+
+
+def test_task_names_returns_slim_projection_and_enforces_project_scope(client, login, database):
+    """GET /tasks/names returns only id/title/archived/depends_on_id and is project-scoped."""
+    setup(database)
+    login("lead")
+
+    # Create two tasks
+    t1 = client.post(
+        "/api/v1/projects/p/tasks",
+        json={
+            "title": "First task",
+            "description": "",
+            "status": "todo",
+            "priority": "medium",
+            "assigned_to": None,
+            "milestone_id": None,
+            "depends_on_id": None,
+            "due_date": None,
+            "acceptance_criteria": "",
+            "estimated_days": 1,
+            "revision": 0,
+        },
+        headers={"Idempotency-Key": "task-names-t1"},
+    )
+    assert t1.status_code == 201, t1.text
+    t1_id = t1.json()["id"]
+
+    t2 = client.post(
+        "/api/v1/projects/p/tasks",
+        json={
+            "title": "Second task depends on first",
+            "description": "",
+            "status": "todo",
+            "priority": "high",
+            "assigned_to": None,
+            "milestone_id": None,
+            "depends_on_id": t1_id,
+            "due_date": None,
+            "acceptance_criteria": "",
+            "estimated_days": 2,
+            "revision": 0,
+        },
+        headers={"Idempotency-Key": "task-names-t2"},
+    )
+    assert t2.status_code == 201, t2.text
+    t2_id = t2.json()["id"]
+
+    # names endpoint returns only the slim fields
+    response = client.get("/api/v1/projects/p/tasks/names")
+    assert response.status_code == 200, response.text
+    names = response.json()
+    ids = {item["id"] for item in names}
+    assert t1_id in ids
+    assert t2_id in ids
+
+    t1_name = next(item for item in names if item["id"] == t1_id)
+    t2_name = next(item for item in names if item["id"] == t2_id)
+
+    # Only the four slim fields should be present
+    assert set(t1_name.keys()) == {"id", "title", "archived", "depends_on_id"}
+    assert t1_name["title"] == "First task"
+    assert t1_name["archived"] is False
+    assert t1_name["depends_on_id"] is None
+
+    assert t2_name["depends_on_id"] == t1_id
+
+    # Project isolation: other project returns 404
+    assert client.get("/api/v1/projects/q/tasks/names").status_code == 404
+
+    # Reviewer can read names
+    login("reviewer")
+    assert client.get("/api/v1/projects/p/tasks/names").status_code == 200
+
+
+def test_readiness_workspace_embed_skips_count_queries(client, login, database):
+    """The workspace embed inside ProjectReadiness only contains attention + activity.
+
+    pending_requirements, pending_findings, pending_evidence, project_count,
+    projects, assigned_tasks, clients, and upcoming_milestones must all be
+    zeroed/empty — the readiness view skips those expensive queries entirely.
+    """
+    setup(database)
+    login("member")
+    response = client.get("/api/v1/projects/p/readiness")
+    assert response.status_code == 200, response.text
+    ws = response.json()["workspace"]
+    assert ws["project_count"] == 0
+    assert ws["active_projects"] == 0
+    assert ws["projects"] == []
+    assert ws["assigned_tasks"] == []
+    assert ws["clients"] == 0
+    assert ws["upcoming_milestones"] == []
+    assert ws["pending_requirements"] == 0
+    assert ws["pending_findings"] == 0
+    assert ws["pending_evidence"] == 0
+    # attention and activity lists are present (may be empty for a fresh project)
+    assert isinstance(ws["attention"], list)
+    assert isinstance(ws["activity"], list)

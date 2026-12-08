@@ -27,6 +27,10 @@ The image installs the frozen Python lock, includes no environment files, and ru
 
 The test-only pause wraps storage reads; parsing, outbox dispatch, authorization, persistence, and fencing use production code. Tests advance persisted lease/backoff timestamps to avoid waiting the production 180-second lease. This verifies expiry handling, not wall-clock scheduling accuracy. `CLIENT PAUSE` verifies an actual Redis command timeout, not Redis process restart or data-loss recovery.
 
+## Application and browser test database safety
+
+Backend tests use per-test SQLite by default; PostgreSQL integration tests require `TEST_DATABASE_URL` and create/drop an owned schema. The Playwright smoke API uses a temporary SQLite database unless `TEST_DATABASE_URL` explicitly selects isolated PostgreSQL. Neither path falls back to `DATABASE_URL`. Test startup refuses a configured database whose normalized endpoint matches the primary production endpoint, including Neon pooled and direct hostnames. The production endpoint is identified from a `NEON_BRANCH=production` environment file or the optional `PRODUCTION_DATABASE_URL` values; do not point either test variable at production.
+
 ## Limits and acceptance status
 
 Ordinary backend runs skip the five opt-in cases. Enabling them requires Linux and PostgreSQL; they fail rather than falling back to SQLite or in-memory storage. The existing CI verification job separately exercises Alembic migration round trips. This harness uses the test fixture's schema creation and does not itself prove clean production migration/startup.

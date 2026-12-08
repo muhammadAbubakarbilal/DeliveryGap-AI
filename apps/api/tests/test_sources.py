@@ -1,9 +1,9 @@
 from uuid import uuid4
 
 import pytest
+from app.domains.sources.source_storage import get_storage
+from app.jobs.source_jobs import run_parse
 from app.main import app
-from app.source_jobs import run_parse
-from app.source_storage import get_storage
 from test_foundation import create_project
 
 
@@ -45,6 +45,11 @@ def test_text_upload_parses_spans_and_is_idempotent(client, login, database, sto
     assert response.status_code == 201, response.text
     uploaded = response.json()
     assert uploaded["duplicate"] is False
+    queued = client.get(
+        f"/api/v1/projects/{project['id']}/versions/{uploaded['version_id']}/job"
+    )
+    assert queued.status_code == 200
+    assert queued.json()["status"] == "queued"
     duplicate = client.post(
         path + "?filename=scope.md&title=Scope&kind=scope",
         content=b"REQ-001: Sign in.\nREQ-002: Checkout in USD.\n",
@@ -56,6 +61,10 @@ def test_text_upload_parses_spans_and_is_idempotent(client, login, database, sto
     job = client.get(f"{path}/{uploaded['document_id']}")
     assert job.status_code == 200
     assert job.json()["versions"][0]["status"] == "ready"
+    completed = client.get(
+        f"/api/v1/projects/{project['id']}/versions/{uploaded['version_id']}/job"
+    )
+    assert completed.json()["status"] == "succeeded"
     spans = client.get(f"/api/v1/projects/{project['id']}/versions/{uploaded['version_id']}/spans")
     assert spans.status_code == 200
     assert [item["locator"] for item in spans.json()["items"]] == ["Line 1", "Line 2"]

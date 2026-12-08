@@ -4,16 +4,16 @@ from decimal import Decimal
 import pytest
 from app.ai_gateway import GatewayUnavailable
 from app.analysis_models import AnalysisRun, Finding, FindingDecision
-from app.delivery_intelligence_models import (
+from app.domains.delivery.delivery_intelligence_models import (
     DeliveryFinding,
     DeliveryFindingDecision,
     DeliveryIntelligenceRun,
 )
-from app.operation_jobs import execute_with
-from app.planning_models import CommercialAssessment, ImpactReview
-from app.recovery_models import RecoveryPlan
+from app.domains.recovery.recovery_models import RecoveryPlan
 from app.requirement_models import BaselineItem
-from app.risk_models import ProjectRisk
+from app.domains.risk.risk_models import ProjectRisk
+from app.jobs.operation_jobs import execute_with
+from app.planning_models import CommercialAssessment, ImpactReview
 from app.scenario_models import ScenarioRun
 from sqlalchemy import select
 from test_grounded_analysis import authorized_baseline
@@ -58,7 +58,9 @@ def test_report_rechecks_terminal_state_and_consent_after_provider(
                 }
             )
 
-    monkeypatch.setattr("app.executive_report.get_ai_provider", lambda _: Provider())
+    monkeypatch.setattr(
+        "app.domains.reporting.executive_report.get_ai_provider", lambda _: Provider()
+    )
     execute_with(database, operation["id"])
     saved = client.get(base + f"/operations/{operation['id']}").json()
     assert saved["status"] == ("cancelled" if event == "cancel" else "failed")
@@ -245,7 +247,10 @@ def test_executive_report_ai_citations_fallback_history_and_download(
                 }
             )
 
-    monkeypatch.setattr("app.executive_report.get_ai_provider", lambda _provider: FakeProvider())
+    monkeypatch.setattr(
+        "app.domains.reporting.executive_report.get_ai_provider",
+        lambda _provider: FakeProvider(),
+    )
     queued = post(client, base + "/reports", {"baseline_id": baseline["id"]})
     assert queued.status_code == 202, queued.text
     execute_with(database, queued.json()["id"])

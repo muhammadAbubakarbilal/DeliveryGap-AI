@@ -4,7 +4,7 @@ import httpx
 import pytest
 from app.ai_gateway import GeminiGateway
 from app.config import Settings
-from app.recovery_service import run_recommendation
+from app.domains.recovery.recovery_service import run_recommendation
 from test_grounded_analysis import authorized_baseline
 
 
@@ -33,7 +33,7 @@ def test_recovery_distinguishes_gateway_and_plan_validation_without_live_calls(
     gateway = GeminiGateway(
         Settings(gemini_api_key="isolated-test-key"), httpx.MockTransport(respond)
     )
-    monkeypatch.setattr("app.recovery_service.get_ai_provider", lambda _: gateway)
+    monkeypatch.setattr("app.domains.recovery.recovery_service.get_ai_provider", lambda _: gateway)
     plan = client.post(
         base + "/recovery",
         json={"risk_id": risk["id"]},
@@ -94,7 +94,9 @@ def test_recovery_requires_approval_and_executes_internal_task(
                 }
             )
 
-    monkeypatch.setattr("app.recovery_service.get_ai_provider", lambda _: Provider())
+    monkeypatch.setattr(
+        "app.domains.recovery.recovery_service.get_ai_provider", lambda _: Provider()
+    )
     plan = client.post(
         base + "/recovery",
         json={"risk_id": risk["id"]},
@@ -168,7 +170,9 @@ def test_recovery_rejects_untrusted_model_record_references_and_shows_fallback(
                 }
             )
 
-    monkeypatch.setattr("app.recovery_service.get_ai_provider", lambda _: Provider())
+    monkeypatch.setattr(
+        "app.domains.recovery.recovery_service.get_ai_provider", lambda _: Provider()
+    )
     plan = client.post(
         base + "/recovery",
         json={"risk_id": risk["id"]},

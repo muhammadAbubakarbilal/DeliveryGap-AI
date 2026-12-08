@@ -82,7 +82,7 @@ Goals:
 
 Key files to extend:
 
-- [apps/api/app/evaluation_service.py](../apps/api/app/evaluation_service.py)
+- [apps/api/app/domains/evaluation/evaluation_service.py](../apps/api/app/domains/evaluation/evaluation_service.py)
 - [apps/api/app/grounded_analysis.py](../apps/api/app/grounded_analysis.py)
 - [docs/evaluation.md](./evaluation.md)
 

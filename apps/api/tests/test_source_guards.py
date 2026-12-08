@@ -3,10 +3,10 @@ from pathlib import Path
 import pytest
 from alembic import command
 from alembic.config import Config
-from app.db import Base
+from app.db.session import Base
+from app.domains.sources.source_models import Document, DocumentVersion, SourceSpan
 from app.models import Project, User
 from app.operation_models import Operation, ReportSnapshot
-from app.source_models import Document, DocumentVersion, SourceSpan
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session

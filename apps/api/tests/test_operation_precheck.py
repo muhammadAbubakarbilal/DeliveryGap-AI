@@ -1,6 +1,6 @@
 import pytest
-from app.integration_providers import IntegrationFailure
-from app.operation_jobs import execute_with
+from app.domains.integrations.integration_providers import IntegrationFailure
+from app.jobs.operation_jobs import execute_with
 from app.operation_models import Operation
 from test_foundation import create_project
 
@@ -44,7 +44,9 @@ def test_failed_remote_precheck_preserves_newer_operation_state(
             db.commit()
         raise IntegrationFailure("Synthetic remote access failure")
 
-    monkeypatch.setattr("app.integration_access.verify_remote_access", precheck)
+    monkeypatch.setattr(
+        "app.domains.integrations.integration_access.verify_remote_access", precheck
+    )
     execute_with(database, "precheck-operation")
     with database() as db:
         operation = db.get_one(Operation, "precheck-operation")

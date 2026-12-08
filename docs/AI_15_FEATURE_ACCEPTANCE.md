@@ -16,8 +16,8 @@ Repository verification rerun on 2026-10-28:
 ## 1) AI Document Understanding
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/extraction.py](../apps/api/app/extraction.py): `enqueue()`, `run_extraction()`, `extract_provider()`
-   - [apps/api/app/source_jobs.py](../apps/api/app/source_jobs.py): `run_parse()` handles source parsing and source-span persistence for later AI extraction
+   - [apps/api/app/domains/sources/extraction.py](../apps/api/app/domains/sources/extraction.py): `enqueue()`, `run_extraction()`, `extract_provider()`
+   - [apps/api/app/jobs/source_jobs.py](../apps/api/app/jobs/source_jobs.py): `run_parse()` handles source parsing and source-span persistence for later AI extraction
 2. Frontend route and component
    - Route: `/projects/[id]/documents` and `/projects/[id]/documents/[documentId]`
    - Component: [apps/web/src/components/source-workspace.tsx](../apps/web/src/components/source-workspace.tsx)
@@ -26,13 +26,13 @@ Repository verification rerun on 2026-10-28:
    - `POST /api/v1/projects/{project_id}/documents/manual`
    - `POST /api/v1/projects/{project_id}/requirements/extract`
 4. Database model storing the result
-   - [apps/api/app/source_models.py](../apps/api/app/source_models.py): `Document`, `DocumentVersion`, `SourceSpan`, `DocumentChunk`
+   - [apps/api/app/domains/sources/source_models.py](../apps/api/app/domains/sources/source_models.py): `Document`, `DocumentVersion`, `SourceSpan`, `DocumentChunk`
    - Draft requirements are then stored via [apps/api/app/requirement_models.py](../apps/api/app/requirement_models.py): `Requirement`, `RequirementVersion`
 5. Exact LLM invocation point
-   - In [apps/api/app/extraction.py](../apps/api/app/extraction.py): `extract_provider()` calls `get_ai_provider().complete(...)`
+   - In [apps/api/app/domains/sources/extraction.py](../apps/api/app/domains/sources/extraction.py): `extract_provider()` calls `get_ai_provider().complete(...)`
    - The gateway is defined in [apps/api/app/ai_gateway.py](../apps/api/app/ai_gateway.py)
 6. Structured output schema
-   - `ExtractCreate`, `Proposal`, `Extracted` in [apps/api/app/extraction.py](../apps/api/app/extraction.py)
+   - `ExtractCreate`, `Proposal`, `Extracted` in [apps/api/app/domains/sources/extraction.py](../apps/api/app/domains/sources/extraction.py)
    - Each draft requirement has: `title`, `content`, `span_id`, `quote`
 7. Specific automated test
    - [apps/api/tests/test_extraction.py](../apps/api/tests/test_extraction.py): `test_extraction_exact_citations_drafts_and_duplicate_delivery`
@@ -45,8 +45,8 @@ Repository verification rerun on 2026-10-28:
 ## 2) AI Requirement Quality Analyzer — locally verified with mocked provider
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/requirement_quality_service.py](../apps/api/app/requirement_quality_service.py): enqueue, bounded frozen requirement context, provider execution, reference validation, persistence, history, and review
-   - [apps/api/app/operation_jobs.py](../apps/api/app/operation_jobs.py): durable worker dispatch
+   - [apps/api/app/domains/requirements/requirement_quality_service.py](../apps/api/app/domains/requirements/requirement_quality_service.py): enqueue, bounded frozen requirement context, provider execution, reference validation, persistence, history, and review
+   - [apps/api/app/jobs/operation_jobs.py](../apps/api/app/jobs/operation_jobs.py): durable worker dispatch
 2. Frontend route and component
    - Route: `/projects/[id]/requirements`
    - Component: [apps/web/src/components/requirements-workspace.tsx](../apps/web/src/components/requirements-workspace.tsx)
@@ -56,11 +56,11 @@ Repository verification rerun on 2026-10-28:
    - `GET /api/v1/projects/{project_id}/requirement-quality/{run_id}`
    - `POST /api/v1/projects/{project_id}/requirement-quality/{run_id}/findings/{finding_id}/review`
 4. Database model storing the result
-   - [apps/api/app/requirement_quality_models.py](../apps/api/app/requirement_quality_models.py): persisted runs, findings, and append-only review events
+   - [apps/api/app/domains/requirements/requirement_quality_models.py](../apps/api/app/domains/requirements/requirement_quality_models.py): persisted runs, findings, and append-only review events
 5. Exact LLM invocation point
-   - [apps/api/app/requirement_quality_service.py](../apps/api/app/requirement_quality_service.py): configured provider `complete(...)`; deterministic ID, source quote, and bounds validation remains authoritative
+   - [apps/api/app/domains/requirements/requirement_quality_service.py](../apps/api/app/domains/requirements/requirement_quality_service.py): configured provider `complete(...)`; deterministic ID, source quote, and bounds validation remains authoritative
 6. Structured output schema
-   - [apps/api/app/requirement_quality_schemas.py](../apps/api/app/requirement_quality_schemas.py)
+   - [apps/api/app/domains/requirements/requirement_quality_schemas.py](../apps/api/app/domains/requirements/requirement_quality_schemas.py)
 7. Specific automated test
    - [apps/api/tests/test_requirement_quality.py](../apps/api/tests/test_requirement_quality.py): `test_requirement_quality_api_provider_validation_persistence_and_review` (valid output, invalid IDs/quotes, provider failure, persisted review)
    - [apps/web/tests/requirement-quality.spec.ts](../apps/web/tests/requirement-quality.spec.ts): `requirement quality review and AI executive report persist, reload, and retain provenance`
@@ -122,9 +122,9 @@ Repository verification rerun on 2026-10-28:
 ## 5) AI Impact and Dependency Analysis — provider explanation verified with mock
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/impact_service.py](../apps/api/app/impact_service.py): deterministic `inspect()` and `record_review()`
+   - [apps/api/app/domains/planning/impact_service.py](../apps/api/app/domains/planning/impact_service.py): deterministic `inspect()` and `record_review()`
    - [apps/api/app/workflow_explanations.py](../apps/api/app/workflow_explanations.py): queued provider interpretation of recorded finding and accepted task dependency context
-   - [apps/api/app/planning_service.py](../apps/api/app/planning_service.py): dependency-driven planning functions
+   - [apps/api/app/domains/planning/planning_service.py](../apps/api/app/domains/planning/planning_service.py): dependency-driven planning functions
 2. Frontend route and component
    - Route: `/projects/[id]/tasks` and `/projects/[id]/analysis`
    - Component: [apps/web/src/components/change-impact.tsx](../apps/web/src/components/change-impact.tsx) and [apps/web/src/components/delivery-planning.tsx](../apps/web/src/components/delivery-planning.tsx)
@@ -140,7 +140,7 @@ Repository verification rerun on 2026-10-28:
 5. Exact LLM invocation point
    - [apps/api/app/workflow_explanations.py](../apps/api/app/workflow_explanations.py): `run_explanation()` calls the configured provider; deterministic dependency and commercial calculations remain unchanged
 6. Structured output schema
-   - [apps/api/app/planning_schemas.py](../apps/api/app/planning_schemas.py) and [apps/api/app/impact_service.py](../apps/api/app/impact_service.py)
+   - [apps/api/app/domains/planning/planning_schemas.py](../apps/api/app/domains/planning/planning_schemas.py) and [apps/api/app/domains/planning/impact_service.py](../apps/api/app/domains/planning/impact_service.py)
 7. Specific automated test
    - [apps/api/tests/test_workflow_explanations.py](../apps/api/tests/test_workflow_explanations.py): `test_impact_interpretation_uses_recorded_dependency_context_and_persists`
    - [apps/web/tests/scope.spec.ts](../apps/web/tests/scope.spec.ts): `scope, impact, and commercial assessments persist through provider explanations and reload`
@@ -152,8 +152,8 @@ Repository verification rerun on 2026-10-28:
 ## 6) Automatic Semantic Delivery Evidence Discovery
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/evidence_discovery.py](../apps/api/app/evidence_discovery.py): `enqueue()`, `discover()`, `run_discovery()`
-   - [apps/api/app/evidence_service.py](../apps/api/app/evidence_service.py): `create_link()` / `review_link()` for approved evidence relationships
+   - [apps/api/app/domains/evidence/evidence_discovery.py](../apps/api/app/domains/evidence/evidence_discovery.py): `enqueue()`, `discover()`, `run_discovery()`
+   - [apps/api/app/domains/evidence/evidence_service.py](../apps/api/app/domains/evidence/evidence_service.py): `create_link()` / `review_link()` for approved evidence relationships
 2. Frontend route and component
    - Route: `/projects/[id]/evidence`
    - Component: [apps/web/src/components/evidence-discovery.tsx](../apps/web/src/components/evidence-discovery.tsx) and [apps/web/src/components/evidence-workspace.tsx](../apps/web/src/components/evidence-workspace.tsx)
@@ -166,7 +166,7 @@ Repository verification rerun on 2026-10-28:
 5. Exact LLM invocation point
    - The discovery pipeline passes records to the provider gateway via `get_ai_provider().complete(...)` within the evidence discovery service
 6. Structured output schema
-   - [apps/api/app/evidence_schemas.py](../apps/api/app/evidence_schemas.py): `LinkCreate`, `LinkReview`, `BulkLinkReview`, `TraceabilityOut`
+   - [apps/api/app/domains/evidence/evidence_schemas.py](../apps/api/app/domains/evidence/evidence_schemas.py): `LinkCreate`, `LinkReview`, `BulkLinkReview`, `TraceabilityOut`
 7. Specific automated test
    - [apps/api/tests/test_evidence_discovery.py](../apps/api/tests/test_evidence_discovery.py): `test_discovery_unlinked_evidence_review_and_isolation`
    - [apps/web/tests/ai-workflows.spec.ts](../apps/web/tests/ai-workflows.spec.ts): `semantic evidence discovery persists a cited proposal for human review`
@@ -178,7 +178,7 @@ Repository verification rerun on 2026-10-28:
 ## 7) AI Promise-to-Delivery Intelligence
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/delivery_intelligence_service.py](../apps/api/app/delivery_intelligence_service.py): `create_run()`, `_inventory()`, `_assert_baseline()`
+   - [apps/api/app/domains/delivery/delivery_intelligence_service.py](../apps/api/app/domains/delivery/delivery_intelligence_service.py): `create_run()`, `_inventory()`, `_assert_baseline()`
 2. Frontend route and component
    - Route: `/projects/[id]/delivery-intelligence`
    - Component: [apps/web/src/components/delivery-intelligence.tsx](../apps/web/src/components/delivery-intelligence.tsx)
@@ -187,11 +187,11 @@ Repository verification rerun on 2026-10-28:
    - `GET /api/v1/projects/{project_id}/delivery-intelligence`
    - `POST /api/v1/projects/{project_id}/delivery-intelligence/findings/{finding_id}/decision`
 4. Database model storing the result
-   - [apps/api/app/delivery_intelligence_models.py](../apps/api/app/delivery_intelligence_models.py): `DeliveryIntelligenceRun`, `DeliveryFinding`, `DeliveryFindingDecision`
+   - [apps/api/app/domains/delivery/delivery_intelligence_models.py](../apps/api/app/domains/delivery/delivery_intelligence_models.py): `DeliveryIntelligenceRun`, `DeliveryFinding`, `DeliveryFindingDecision`
 5. Exact LLM invocation point
-   - In [apps/api/app/delivery_intelligence_service.py](../apps/api/app/delivery_intelligence_service.py): provider call is routed through `get_ai_provider().complete(...)` when project consent is enabled
+   - In [apps/api/app/domains/delivery/delivery_intelligence_service.py](../apps/api/app/domains/delivery/delivery_intelligence_service.py): provider call is routed through `get_ai_provider().complete(...)` when project consent is enabled
 6. Structured output schema
-   - [apps/api/app/delivery_intelligence_schemas.py](../apps/api/app/delivery_intelligence_schemas.py): `Assessment`, `DeliveryAnalyzeCreate`, `DeliveryRunOut`, `DeliveryFindingOut`
+   - [apps/api/app/domains/delivery/delivery_intelligence_schemas.py](../apps/api/app/domains/delivery/delivery_intelligence_schemas.py): `Assessment`, `DeliveryAnalyzeCreate`, `DeliveryRunOut`, `DeliveryFindingOut`
 7. Specific automated test
    - [apps/api/tests/test_delivery_intelligence.py](../apps/api/tests/test_delivery_intelligence.py): `test_delivery_provider_validation_and_task_claims`
    - [apps/api/tests/test_delivery_intelligence.py](../apps/api/tests/test_delivery_intelligence.py): `test_delivery_intelligence_flags_failed_test_and_persists_review`
@@ -204,7 +204,7 @@ Repository verification rerun on 2026-10-28:
 ## 8) AI Silent Risk Intelligence — deterministic signals plus mocked AI interpretation
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/risk_service.py](../apps/api/app/risk_service.py): `refresh()`, `list_risks()`, `decide()`
+   - [apps/api/app/domains/risk/risk_service.py](../apps/api/app/domains/risk/risk_service.py): `refresh()`, `list_risks()`, `decide()`
    - [apps/api/app/workflow_explanations.py](../apps/api/app/workflow_explanations.py): queued, separate provider interpretation; cannot alter risk detection, severity, or review state
 2. Frontend route and component
    - Route: `/projects/[id]/risks`
@@ -215,11 +215,11 @@ Repository verification rerun on 2026-10-28:
    - `POST /api/v1/projects/{project_id}/risks/{risk_id}/decision`
    - `POST /api/v1/projects/{project_id}/risks/{risk_id}/explanation`
 4. Database model storing the result
-   - [apps/api/app/risk_models.py](../apps/api/app/risk_models.py): deterministic `ProjectRisk` plus persisted AI interpretation state
+   - [apps/api/app/domains/risk/risk_models.py](../apps/api/app/domains/risk/risk_models.py): deterministic `ProjectRisk` plus persisted AI interpretation state
 5. Exact LLM invocation point
    - [apps/api/app/workflow_explanations.py](../apps/api/app/workflow_explanations.py): `run_explanation()` invokes the configured provider with bounded risk context
 6. Structured output schema
-   - [apps/api/app/risk_schemas.py](../apps/api/app/risk_schemas.py): `RiskRefreshIn`, `RiskDecisionIn`, `RiskOut`
+   - [apps/api/app/domains/risk/risk_schemas.py](../apps/api/app/domains/risk/risk_schemas.py): `RiskRefreshIn`, `RiskDecisionIn`, `RiskOut`
 7. Specific automated test
    - [apps/api/tests/test_workflow_explanations.py](../apps/api/tests/test_workflow_explanations.py): `test_risk_interpretation_is_provider_backed_persisted_and_does_not_change_signal`
    - [apps/web/tests/ai-workflows.spec.ts](../apps/web/tests/ai-workflows.spec.ts): `silent risk interpretation reloads without changing its reviewed signal`
@@ -231,8 +231,8 @@ Repository verification rerun on 2026-10-28:
 ## 9) AI Scope Creep and Profit Leak Intelligence
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/planning_routes.py](../apps/api/app/planning_routes.py): `commercial_impact()` and `request_commercial_explanation()`
-   - [apps/api/app/impact_service.py](../apps/api/app/impact_service.py): `commercial()`, `record_commercial()`
+   - [apps/api/app/domains/planning/planning_routes.py](../apps/api/app/domains/planning/planning_routes.py): `commercial_impact()` and `request_commercial_explanation()`
+   - [apps/api/app/domains/planning/impact_service.py](../apps/api/app/domains/planning/impact_service.py): `commercial()`, `record_commercial()`
 2. Frontend route and component
    - Route: `/projects/[id]/analysis` and `/projects/[id]/tasks`
    - Component: [apps/web/src/components/change-impact.tsx](../apps/web/src/components/change-impact.tsx)
@@ -243,9 +243,9 @@ Repository verification rerun on 2026-10-28:
 4. Database model storing the result
    - [apps/api/app/planning_models.py](../apps/api/app/planning_models.py): `CommercialAssessment`, `ProjectPlan`, `TaskPlan`, `Client`, etc.
 5. Exact LLM invocation point
-   - [apps/api/app/impact_service.py](../apps/api/app/impact_service.py) and [apps/api/app/workflow_explanations.py](../apps/api/app/workflow_explanations.py) queue the optional AI explanation; the actual model call is routed through the provider gateway
+   - [apps/api/app/domains/planning/impact_service.py](../apps/api/app/domains/planning/impact_service.py) and [apps/api/app/workflow_explanations.py](../apps/api/app/workflow_explanations.py) queue the optional AI explanation; the actual model call is routed through the provider gateway
 6. Structured output schema
-   - [apps/api/app/planning_schemas.py](../apps/api/app/planning_schemas.py): `CommercialInput`, `CommercialImpactOut`
+   - [apps/api/app/domains/planning/planning_schemas.py](../apps/api/app/domains/planning/planning_schemas.py): `CommercialInput`, `CommercialImpactOut`
 7. Specific automated test
    - [apps/api/tests/test_impact.py](../apps/api/tests/test_impact.py): `test_impact_is_advisory_versioned_and_reports_freeze_tasks`
    - [apps/api/tests/test_workflow_explanations.py](../apps/api/tests/test_workflow_explanations.py): provider-backed commercial explanation tests
@@ -258,7 +258,7 @@ Repository verification rerun on 2026-10-28:
 ## 10) AI Delivery Scenario Intelligence
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/scenario_service.py](../apps/api/app/scenario_service.py): `simulate()`, `history()`
+   - [apps/api/app/domains/scenarios/scenario_service.py](../apps/api/app/domains/scenarios/scenario_service.py): `simulate()`, `history()`
    - [apps/api/app/workflow_explanations.py](../apps/api/app/workflow_explanations.py) manages optional queued explanations
 2. Frontend route and component
    - Route: `/projects/[id]/scenarios`
@@ -272,7 +272,7 @@ Repository verification rerun on 2026-10-28:
 5. Exact LLM invocation point
    - For explanation mode, the workflow uses the provider gateway through `workflow_explanations.enqueue()`; the scenario calculation itself is deterministic and does not depend on the model
 6. Structured output schema
-   - [apps/api/app/scenario_schemas.py](../apps/api/app/scenario_schemas.py): `ScenarioCreate`, `ScenarioOut`
+   - [apps/api/app/domains/scenarios/scenario_schemas.py](../apps/api/app/domains/scenarios/scenario_schemas.py): `ScenarioCreate`, `ScenarioOut`
 7. Specific automated test
    - [apps/api/tests/test_scenarios.py](../apps/api/tests/test_scenarios.py): `test_scenario_simulation_uses_task_durations_and_dependencies`
    - [apps/web/tests/ai-workflows.spec.ts](../apps/web/tests/ai-workflows.spec.ts): `scenario explanation is provider-backed without changing the saved simulation`
@@ -284,7 +284,7 @@ Repository verification rerun on 2026-10-28:
 ## 11) AI Recovery Copilot
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/recovery_service.py](../apps/api/app/recovery_service.py): `create()`, `decide()`, `execute()`, `plans()`
+   - [apps/api/app/domains/recovery/recovery_service.py](../apps/api/app/domains/recovery/recovery_service.py): `create()`, `decide()`, `execute()`, `plans()`
 2. Frontend route and component
    - Route: `/projects/[id]/recovery`
    - Component: [apps/web/src/components/recovery-copilot.tsx](../apps/web/src/components/recovery-copilot.tsx)
@@ -294,11 +294,11 @@ Repository verification rerun on 2026-10-28:
    - `POST /api/v1/projects/{project_id}/recovery/{plan_id}/decision`
    - `POST /api/v1/projects/{project_id}/recovery/{plan_id}/execute`
 4. Database model storing the result
-   - [apps/api/app/recovery_models.py](../apps/api/app/recovery_models.py): `RecoveryPlan`, `RecoveryExecution`
+   - [apps/api/app/domains/recovery/recovery_models.py](../apps/api/app/domains/recovery/recovery_models.py): `RecoveryPlan`, `RecoveryExecution`
 5. Exact LLM invocation point
-   - [apps/api/app/recovery_service.py](../apps/api/app/recovery_service.py): `_recommend()` calls `get_ai_provider().complete(...)` when project AI consent is enabled
+   - [apps/api/app/domains/recovery/recovery_service.py](../apps/api/app/domains/recovery/recovery_service.py): `_recommend()` calls `get_ai_provider().complete(...)` when project AI consent is enabled
 6. Structured output schema
-   - [apps/api/app/recovery_schemas.py](../apps/api/app/recovery_schemas.py): `RecoveryCreate`, `RecoveryDecision`, `RecoveryRecommendation`, `RecoveryPlanOut`, `RecoveryExecutionOut`
+   - [apps/api/app/domains/recovery/recovery_schemas.py](../apps/api/app/domains/recovery/recovery_schemas.py): `RecoveryCreate`, `RecoveryDecision`, `RecoveryRecommendation`, `RecoveryPlanOut`, `RecoveryExecutionOut`
 7. Specific automated test
    - [apps/api/tests/test_recovery.py](../apps/api/tests/test_recovery.py): `test_recovery_requires_approval_and_executes_internal_task`
    - [apps/api/tests/test_recovery.py](../apps/api/tests/test_recovery.py): `test_recovery_rejects_untrusted_model_record_references_and_shows_fallback`
@@ -335,8 +335,8 @@ Repository verification rerun on 2026-10-28:
 ## 13) AI Evaluation and Experimentation Lab
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/evaluation_service.py](../apps/api/app/evaluation_service.py): `enqueue_evaluation()` and evaluation workers
-   - [apps/api/app/evaluation_annotation_service.py](../apps/api/app/evaluation_annotation_service.py): human review and annotation persistence
+   - [apps/api/app/domains/evaluation/evaluation_service.py](../apps/api/app/domains/evaluation/evaluation_service.py): `enqueue_evaluation()` and evaluation workers
+   - [apps/api/app/domains/evaluation/evaluation_annotation_service.py](../apps/api/app/domains/evaluation/evaluation_annotation_service.py): human review and annotation persistence
 2. Frontend route and component
    - Experiment action: `/projects/[id]/analysis`, under Advanced: AI Evaluation Lab, in [apps/web/src/components/experiment-comparison.tsx](../apps/web/src/components/experiment-comparison.tsx)
    - Human annotation review: `/projects/[id]/evaluation-lab`, in [apps/web/src/components/evaluation-review.tsx](../apps/web/src/components/evaluation-review.tsx)
@@ -344,11 +344,11 @@ Repository verification rerun on 2026-10-28:
    - `GET /api/v1/projects/{project_id}/evaluation-catalog`
    - `POST /api/v1/projects/{project_id}/evaluation-jobs`
 4. Database model storing the result
-   - [apps/api/app/evaluation_models.py](../apps/api/app/evaluation_models.py): evaluation annotations and reviewed dataset snapshots; [apps/api/app/operation_models.py](../apps/api/app/operation_models.py): persisted evaluation operation results
+   - [apps/api/app/domains/evaluation/evaluation_models.py](../apps/api/app/domains/evaluation/evaluation_models.py): evaluation annotations and reviewed dataset snapshots; [apps/api/app/operation_models.py](../apps/api/app/operation_models.py): persisted evaluation operation results
 5. Exact LLM invocation point
-   - In [apps/api/app/evaluation_service.py](../apps/api/app/evaluation_service.py): the model call is wrapped by the provider gateway in the evaluation runner
+   - In [apps/api/app/domains/evaluation/evaluation_service.py](../apps/api/app/domains/evaluation/evaluation_service.py): the model call is wrapped by the provider gateway in the evaluation runner
 6. Structured output schema
-   - [apps/api/app/evaluation_schemas.py](../apps/api/app/evaluation_schemas.py) and [apps/api/app/evaluation_annotation_schemas.py](../apps/api/app/evaluation_annotation_schemas.py)
+   - [apps/api/app/domains/evaluation/evaluation_schemas.py](../apps/api/app/domains/evaluation/evaluation_schemas.py) and [apps/api/app/domains/evaluation/evaluation_annotation_schemas.py](../apps/api/app/domains/evaluation/evaluation_annotation_schemas.py)
 7. Specific automated test
    - [apps/api/tests/test_evaluation.py](../apps/api/tests/test_evaluation.py): `test_evaluation_writes_per_case_predictions_without_claiming_quality`
    - [apps/api/tests/test_evaluation_annotations.py](../apps/api/tests/test_evaluation_annotations.py): `test_human_evaluation_annotation_is_project_scoped_and_revisioned`
@@ -361,7 +361,7 @@ Repository verification rerun on 2026-10-28:
 ## 14) AI Execution Inspector
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/inspector_service.py](../apps/api/app/inspector_service.py): `_safe_result()`, `runs()`
+   - [apps/api/app/domains/inspector/inspector_service.py](../apps/api/app/domains/inspector/inspector_service.py): `_safe_result()`, `runs()`
 2. Frontend route and component
    - Route: `/projects/[id]/ai-inspector`
    - Component: [apps/web/src/components/ai-inspector.tsx](../apps/web/src/components/ai-inspector.tsx)
@@ -372,7 +372,7 @@ Repository verification rerun on 2026-10-28:
 5. Exact LLM invocation point
    - The inspector reads the persisted operation provenance and provider observations; it does not perform a new model call in the normal read path
 6. Structured output schema
-   - [apps/api/app/inspector_schemas.py](../apps/api/app/inspector_schemas.py): `InspectorRunOut`
+   - [apps/api/app/domains/inspector/inspector_schemas.py](../apps/api/app/domains/inspector/inspector_schemas.py): `InspectorRunOut`
 7. Specific automated test
    - [apps/api/tests/test_inspector.py](../apps/api/tests/test_inspector.py): `test_ai_inspector_is_project_scoped_and_sanitized`
    - [apps/api/tests/test_inspector.py](../apps/api/tests/test_inspector.py): `test_inspector_exposes_ranked_trace_without_raw_candidate_content`
@@ -385,8 +385,8 @@ Repository verification rerun on 2026-10-28:
 ## 15) AI-Powered Executive Reporting — provider-generated narrative verified with mock
 
 1. Backend service and function performing the AI work
-   - [apps/api/app/report_service.py](../apps/api/app/report_service.py): `freeze()`, `overview()`, `create_snapshot()`
-   - [apps/api/app/executive_report.py](../apps/api/app/executive_report.py): bounded provider call, citation validation, explicit fallback, and immutable snapshot persistence
+   - [apps/api/app/domains/reporting/report_service.py](../apps/api/app/domains/reporting/report_service.py): `freeze()`, `overview()`, `create_snapshot()`
+   - [apps/api/app/domains/reporting/executive_report.py](../apps/api/app/domains/reporting/executive_report.py): bounded provider call, citation validation, explicit fallback, and immutable snapshot persistence
 2. Frontend route and component
    - Route: `/reports` and the report/export entry points under the project workspace pages
    - Component: [apps/web/src/components/imports-reports.tsx](../apps/web/src/components/imports-reports.tsx)
@@ -398,9 +398,9 @@ Repository verification rerun on 2026-10-28:
 4. Database model storing the result
    - [apps/api/app/operation_models.py](../apps/api/app/operation_models.py): `ReportSnapshot`
 5. Exact LLM invocation point
-   - [apps/api/app/executive_report.py](../apps/api/app/executive_report.py): `run_report()` invokes the configured provider on frozen authorized project records
+   - [apps/api/app/domains/reporting/executive_report.py](../apps/api/app/domains/reporting/executive_report.py): `run_report()` invokes the configured provider on frozen authorized project records
 6. Structured output schema
-   - [apps/api/app/executive_report.py](../apps/api/app/executive_report.py): `ExecutiveNarrative`; exact record IDs and contiguous quote validation
+   - [apps/api/app/domains/reporting/executive_report.py](../apps/api/app/domains/reporting/executive_report.py): `ExecutiveNarrative`; exact record IDs and contiguous quote validation
 7. Specific automated test
    - [apps/api/tests/test_executive_reports.py](../apps/api/tests/test_executive_reports.py): `test_executive_report_ai_citations_fallback_history_and_download` (valid citations, hallucinated reference, provider error, revisions, downloads, authorization)
    - [apps/web/tests/requirement-quality.spec.ts](../apps/web/tests/requirement-quality.spec.ts): `requirement quality review and AI executive report persist, reload, and retain provenance`

@@ -6,15 +6,28 @@ from uuid import uuid4
 import pytest
 from app.analysis_models import AnalysisRun, Finding
 from app.config import get_settings
+from app.domains.recovery.recovery_models import RecoveryExecution, RecoveryPlan
+from app.requirement_models import (
+    Baseline,
+    BaselineItem,
+    Requirement,
+    RequirementVersion,
+)
+from app.domains.risk.risk_models import ProjectRisk
 from app.evidence_models import ArtifactLink, DeliveryArtifact
-from app.management_assistant_schemas import ManagementOperationOut
-from app.management_assistant_service import _answer_response_schema, run_management_assistant
+from app.domains.management_assistant.management_assistant_schemas import ManagementOperationOut
+from app.domains.management_assistant.management_assistant_service import (
+    _answer_response_schema,
+    run_management_assistant,
+)
 from app.models import AuditEvent, Project, User
 from app.operation_models import Operation
-from app.planning_models import CommercialAssessment, Milestone, ProjectPlan, TaskPlan
-from app.recovery_models import RecoveryExecution, RecoveryPlan
-from app.requirement_models import Baseline, BaselineItem, Requirement, RequirementVersion
-from app.risk_models import ProjectRisk
+from app.planning_models import (
+    CommercialAssessment,
+    Milestone,
+    ProjectPlan,
+    TaskPlan,
+)
 from app.scenario_models import ScenarioRun
 from app.security import hasher
 from sqlalchemy import func, select
@@ -206,7 +219,8 @@ def test_worker_returns_exact_scoped_citations_and_does_not_change_project_data(
 
     fixture_provider = FixtureProvider()
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider", lambda _provider: fixture_provider
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
+        lambda _provider: fixture_provider,
     )
     run_management_assistant(database, operation_id)
 
@@ -303,7 +317,8 @@ def test_all_project_scope_stays_within_prompt_budget_and_hides_internal_ids(
             )
 
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider", lambda _provider: FixtureProvider()
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
+        lambda _provider: FixtureProvider(),
     )
     run_management_assistant(database, queued.json()["id"])
     assert len(captured) == 1
@@ -353,7 +368,8 @@ def test_portfolio_count_uses_authorized_database_aggregate_without_ai_consent(
         pytest.fail("A deterministic portfolio count must not use an AI provider")
 
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider", provider_must_not_be_created
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
+        provider_must_not_be_created,
     )
     run_management_assistant(database, queued.json()["id"])
     with database() as db:
@@ -453,7 +469,8 @@ def test_follow_up_resolves_previous_project_and_uses_saved_conversation_context
             )
 
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider", lambda _provider: FixtureProvider()
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
+        lambda _provider: FixtureProvider(),
     )
     first = client.post(
         "/api/v1/management-assistant/investigations",
@@ -530,7 +547,8 @@ def test_conversation_context_uses_latest_result_and_clears_on_scope_change(
             )
 
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider", lambda _provider: FixtureProvider()
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
+        lambda _provider: FixtureProvider(),
     )
     first = client.post(
         "/api/v1/management-assistant/investigations",
@@ -699,7 +717,7 @@ def test_worker_rejects_cross_project_citations_and_saves_provider_failures(
             )
 
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider",
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
         lambda _provider: InvalidCitationProvider(),
     )
     run_management_assistant(database, operation_id)
@@ -732,7 +750,8 @@ def test_revoked_consent_fails_before_provider_access(
         pytest.fail("Provider should not be created after project consent is revoked")
 
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider", provider_must_not_be_created
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
+        provider_must_not_be_created,
     )
     run_management_assistant(database, queued.json()["id"])
     with database() as db:
@@ -781,10 +800,11 @@ def test_analysis_stop_marks_operation_failed_not_running(
         should_continue = None
 
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider", lambda _provider: FixtureProvider()
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
+        lambda _provider: FixtureProvider(),
     )
     monkeypatch.setattr(
-        "app.management_assistant_service.embed_bounded",
+        "app.domains.management_assistant.management_assistant_service.embed_bounded",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(AnalysisStopped()),
     )
     run_management_assistant(database, queued.json()["id"])
@@ -838,7 +858,8 @@ def test_provider_quota_failure_returns_grounded_metrics_and_remains_visible_in_
             )
 
     monkeypatch.setattr(
-        "app.management_assistant_service.get_ai_provider", lambda _provider: QuotaProvider()
+        "app.domains.management_assistant.management_assistant_service.get_ai_provider",
+        lambda _provider: QuotaProvider(),
     )
     run_management_assistant(database, queued.json()["id"])
     with database() as db:
@@ -861,7 +882,7 @@ def test_provider_quota_failure_returns_grounded_metrics_and_remains_visible_in_
 def test_structured_sources_include_commercial_delivery_recovery_and_scenario_facts(
     client, login, database
 ):
-    from app.management_assistant_service import _structured_records
+    from app.domains.management_assistant.management_assistant_service import _structured_records
 
     login()
     project_data = create_project(client, "Facts project")

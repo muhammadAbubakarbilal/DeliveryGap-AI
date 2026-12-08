@@ -1,4 +1,5 @@
-from app.inspector_service import _safe_result, _trace_stages
+from app.domains.inspector.inspector_service import _safe_result, _trace_stages
+from app.models import Member
 from test_grounded_analysis import authorized_baseline
 
 
@@ -151,6 +152,36 @@ def test_ai_inspector_is_project_scoped_and_sanitized(client, login, database):
     response = client.get(base + "/ai-inspector")
     assert response.status_code == 200, response.text
     assert isinstance(response.json(), list)
+
+
+def test_ai_diagnostics_are_limited_to_workspace_admins_and_project_leads(client, login, database):
+    base, baseline = authorized_baseline(client, login, database)
+    project_id = base.rsplit("/", 1)[1]
+    with database() as db:
+        db.add_all(
+            [
+                Member(project_id=project_id, user_id="lead", role="lead"),
+                Member(project_id=project_id, user_id="member", role="member"),
+                Member(project_id=project_id, user_id="reviewer", role="reviewer"),
+            ]
+        )
+        db.commit()
+
+    login("member")
+    assert client.get(base + "/ai-inspector").status_code == 403
+    assert client.get(base + "/evaluation-catalog").status_code == 403
+    rag_search = client.post(
+        base + "/ai-inspector/rag-search",
+        json={"baseline_id": baseline["id"], "query": "checkout"},
+    )
+    assert rag_search.status_code == 403
+
+    login("reviewer")
+    assert client.get(base + "/ai-inspector").status_code == 403
+    assert client.get(base + "/evaluation-catalog").status_code == 200
+
+    login("lead")
+    assert client.get(base + "/ai-inspector").status_code == 200
 
 
 def test_live_rag_search_returns_rankings_provenance_and_persists_trace(

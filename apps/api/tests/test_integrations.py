@@ -2,17 +2,20 @@ from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from app import integration_oauth
 from app.config import get_settings
+from app.domains.integrations import integration_oauth
+from app.domains.integrations.integration_models import (
+    IntegrationConnection,
+    IntegrationRecord,
+)
+from app.domains.integrations.integration_providers import DriveClient, JiraClient
+from app.domains.sources.source_models import DocumentVersion
+from app.domains.sources.source_storage import FilesystemStorage
 from app.evidence_models import DeliveryArtifact
-from app.integration_jobs import run_sync
-from app.integration_models import IntegrationConnection, IntegrationRecord
-from app.integration_providers import DriveClient, JiraClient
+from app.jobs.integration_jobs import run_sync
 from app.main import app  # noqa: F401
 from app.models import Member, now
 from app.operation_models import Operation
-from app.source_models import DocumentVersion
-from app.source_storage import FilesystemStorage
 from cryptography.fernet import Fernet
 from sqlalchemy import select
 
@@ -156,12 +159,12 @@ def test_jira_sync_is_idempotent_and_done_is_not_verified_delivery(
         assert artifacts[0].revision == 1
         assert artifacts[0].status == "recorded"
         assert db.scalar(select(IntegrationRecord)).details["source_status"] == "Done"
-    from app.integration_access import (
+    from app.domains.integrations.integration_access import (
         current_artifact_clause,
         retrieval_available,
         verify_remote_access,
     )
-    from app.integration_providers import IntegrationFailure
+    from app.domains.integrations.integration_providers import IntegrationFailure
 
     monkeypatch.setattr(
         JiraClient, "issue", lambda *args: {"id": "200", "fields": {"project": {"id": "100"}}}
@@ -220,6 +223,9 @@ def test_jira_sync_roles_and_auto_sync_manager_boundary(
     assert client.get(base + "/jira/browse?site=site-1").status_code == 403
     assert client.post(base + "/jira/disconnect").status_code == 403
     assert (
+        client.put(base + "/drive/selection", json={"file_ids": ["drive-file"]}).status_code == 403
+    )
+    assert (
         client.post(
             base + "/jira/authorize",
             json={"share_selected_copies_with_project": True},
@@ -249,6 +255,9 @@ def test_jira_sync_roles_and_auto_sync_manager_boundary(
         ).status_code
         == 403
     )
+    assert (
+        client.put(base + "/drive/selection", json={"file_ids": ["drive-file"]}).status_code == 403
+    )
     login("reviewer")
     assert (
         client.post(base + "/jira/sync", headers={"Idempotency-Key": "reviewer-sync"}).status_code
@@ -269,7 +278,7 @@ def test_jira_auto_sync_uses_durable_sessionless_job_and_incremental_cursor(
 ):
     from datetime import datetime, timedelta
 
-    from app.integration_jobs import enqueue_due_jira_syncs
+    from app.jobs.integration_jobs import enqueue_due_jira_syncs
 
     project_id = project(client, login)
     base, _, _ = connect(client, project_id, "jira", monkeypatch)
@@ -375,7 +384,7 @@ def test_jira_auto_sync_uses_durable_sessionless_job_and_incremental_cursor(
 def test_jira_reassignment_fences_queued_sync_and_hides_old_artifacts(
     client, login, database, configured, monkeypatch
 ):
-    from app.integration_access import current_artifact_clause
+    from app.domains.integrations.integration_access import current_artifact_clause
 
     project_id = project(client, login)
     base, _, _ = connect(client, project_id, "jira", monkeypatch)
@@ -458,7 +467,7 @@ def test_drive_reuses_ingestion_and_does_not_duplicate_unchanged_originals(
     monkeypatch.setattr(
         DriveClient, "content", lambda *args: (b"Checkout accepts USD only.", ".txt", "text/plain")
     )
-    monkeypatch.setattr("app.integration_jobs.get_storage", lambda: FilesystemStorage(tmp_path))
+    monkeypatch.setattr("app.jobs.integration_jobs.get_storage", lambda: FilesystemStorage(tmp_path))
     assert client.put(base + "/drive/selection", json={"file_ids": ["file-1"]}).status_code == 200
     for key in ("drive-first", "drive-second"):
         response = client.post(base + "/drive/sync", headers={"Idempotency-Key": key})
@@ -474,8 +483,8 @@ def test_drive_reuses_ingestion_and_does_not_duplicate_unchanged_originals(
         version = db.scalar(select(DocumentVersion))
         version_id = version.id
         version.status = "ready"
+        from app.domains.sources.source_models import SourceSpan
         from app.models import Project
-        from app.source_models import SourceSpan
 
         db.add(
             SourceSpan(
@@ -508,8 +517,11 @@ def test_drive_reuses_ingestion_and_does_not_duplicate_unchanged_originals(
         db.commit()
     assert client.get(f"/api/v1/projects/{project_id}/baselines").json() == []
     from app.assistant_service import records as assistant_records
-    from app.extraction import permitted
-    from app.integration_access import retrieval_available, source_version_available
+    from app.domains.integrations.integration_access import (
+        retrieval_available,
+        source_version_available,
+    )
+    from app.domains.sources.extraction import permitted
 
     with database() as db:
         assert source_version_available(db, version_id)
@@ -617,7 +629,7 @@ def test_drive_remove_and_reselect_fences_inflight_download(
             "modifiedTime": "2026-11-12T00:00:00Z",
         },
     )
-    monkeypatch.setattr("app.integration_jobs.get_storage", lambda: FilesystemStorage(tmp_path))
+    monkeypatch.setattr("app.jobs.integration_jobs.get_storage", lambda: FilesystemStorage(tmp_path))
     assert client.put(base + "/drive/selection", json={"file_ids": ["file-1"]}).status_code == 200
 
     def changed_assignment(*args):
@@ -711,7 +723,7 @@ def test_refresh_rotation_is_persisted_and_reused(client, login, database, confi
 
 
 def test_revoked_refresh_erases_credentials(client, login, database, configured, monkeypatch):
-    from app.integration_providers import IntegrationFailure
+    from app.domains.integrations.integration_providers import IntegrationFailure
 
     project_id = project(client, login)
     connect(client, project_id, "drive", monkeypatch)
@@ -750,7 +762,7 @@ def test_drive_selection_retains_documents_from_earlier_pages(
 
 
 def test_provider_metadata_rejects_identity_mismatch_and_unsafe_ids(monkeypatch):
-    from app.integration_providers import IntegrationFailure
+    from app.domains.integrations.integration_providers import IntegrationFailure
 
     monkeypatch.setattr(DriveClient, "request", lambda *args: {"id": "different"})
     with pytest.raises(IntegrationFailure, match="identity"):
@@ -762,7 +774,7 @@ def test_provider_metadata_rejects_identity_mismatch_and_unsafe_ids(monkeypatch)
 def test_drive_import_and_provenance_rollback_together(
     client, login, database, configured, monkeypatch, tmp_path
 ):
-    from app.integration_providers import IntegrationFailure
+    from app.domains.integrations.integration_providers import IntegrationFailure
 
     project_id = project(client, login)
     base, _, _ = connect(client, project_id, "drive", monkeypatch)
@@ -774,9 +786,9 @@ def test_drive_import_and_provenance_rollback_together(
     monkeypatch.setattr(
         DriveClient, "content", lambda *args: (b"Immutable source.", ".txt", "text/plain")
     )
-    monkeypatch.setattr("app.integration_jobs.get_storage", lambda: FilesystemStorage(tmp_path))
+    monkeypatch.setattr("app.jobs.integration_jobs.get_storage", lambda: FilesystemStorage(tmp_path))
     assert client.put(base + "/drive/selection", json={"file_ids": ["first"]}).status_code == 200
-    import app.integration_jobs as jobs
+    import app.jobs.integration_jobs as jobs
 
     real_save = jobs.save_source
 
@@ -801,7 +813,7 @@ def test_drive_import_and_provenance_rollback_together(
 def test_expired_oauth_state_never_exchanges_code(client, login, database, configured, monkeypatch):
     from datetime import timedelta
 
-    from app.integration_models import IntegrationOAuthState
+    from app.domains.integrations.integration_models import IntegrationOAuthState
     from app.models import now
 
     project_id = project(client, login)
@@ -824,7 +836,10 @@ def test_expired_oauth_state_never_exchanges_code(client, login, database, confi
 
 def test_provider_rate_limit_and_invalid_responses_are_bounded(monkeypatch):
     import httpx
-    from app.integration_providers import IntegrationFailure, RemoteClient
+    from app.domains.integrations.integration_providers import (
+        IntegrationFailure,
+        RemoteClient,
+    )
 
     real_client = httpx.Client
     responses = iter(
@@ -856,7 +871,7 @@ def test_provider_requests_and_downloads_use_bearer_token_without_redirects(monk
     from contextlib import contextmanager
 
     import httpx
-    from app.integration_providers import RemoteClient
+    from app.domains.integrations.integration_providers import RemoteClient
 
     requests = []
     redirect_options = []
@@ -907,7 +922,7 @@ def test_review_reuses_children_and_honors_terminal_states(
 ):
     from types import SimpleNamespace
 
-    from app.integration_review import run_review
+    from app.domains.integrations.integration_review import run_review
     from test_grounded_analysis import authorized_baseline
 
     base, saved = authorized_baseline(client, login, database)
@@ -1000,7 +1015,7 @@ def test_review_reuses_children_and_honors_terminal_states(
             db.get_one(Operation, child).status = "failed"
         db.commit()
     monkeypatch.setattr(
-        "app.delivery_intelligence_service.create_run",
+        "app.domains.delivery.delivery_intelligence_service.create_run",
         lambda *args, **kwargs: SimpleNamespace(id="synthetic-delivery-run"),
     )
     run_review(database, operation_id)
@@ -1009,3 +1024,52 @@ def test_review_reuses_children_and_honors_terminal_states(
         assert operation.status == "failed"
         assert "Some review jobs failed" in operation.error
         assert operation.result["child_operation_ids"] == children
+
+
+def test_due_jira_sync_enqueue_is_project_scoped(client, login, database):
+    from datetime import timedelta
+
+    from app.jobs.integration_jobs import enqueue_due_jira_syncs
+
+    scoped_project = project(client, login)
+    login("admin")
+    unrelated_response = client.post(
+        "/api/v1/projects",
+        json={"name": "Unrelated integration project"},
+        headers={"Idempotency-Key": "worker-scope-unrelated-project"},
+    )
+    assert unrelated_response.status_code == 201, unrelated_response.text
+    unrelated_project = unrelated_response.json()["id"]
+    with database() as db:
+        assert scoped_project != unrelated_project
+        for project_id in (scoped_project, unrelated_project):
+            db.add(
+                IntegrationConnection(
+                    project_id=project_id,
+                    provider="jira",
+                    actor_id="admin",
+                    status="connected",
+                    remote_project_id="synthetic-remote-project",
+                    auto_sync_enabled=True,
+                    next_auto_sync_at=now() - timedelta(seconds=1),
+                )
+            )
+        db.commit()
+
+    assert enqueue_due_jira_syncs(database, project_id=scoped_project) == 1
+
+    with database() as db:
+        operations = list(
+            db.scalars(select(Operation).where(Operation.kind == "integration_sync"))
+        )
+        assert len(operations) == 1
+        assert operations[0].project_id == scoped_project
+        unrelated_connection = db.scalar(
+            select(IntegrationConnection).where(
+                IntegrationConnection.project_id == unrelated_project
+            )
+        )
+        assert unrelated_connection is not None
+        from app.security import aware
+
+        assert aware(unrelated_connection.next_auto_sync_at) <= now()

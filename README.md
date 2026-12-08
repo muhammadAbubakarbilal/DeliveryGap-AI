@@ -15,7 +15,7 @@ ignored `.env.local` file; do not copy credentials into source control.
 uv sync --frozen
 pnpm.cmd install --frozen-lockfile
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-.\scripts\start-local.ps1
+.\scripts\start-local.ps1 -NoWorker
 ```
 
 Startup verifies database connectivity, the applied migration revision,
@@ -29,6 +29,13 @@ revision first, then explicitly run:
 # Only after reviewing the pending migration and selected Neon branch:
 .\.venv\Scripts\alembic.exe upgrade head
 ```
+
+For a new demo project, create it through the application while started with
+`-NoWorker`, copy its project ID from the project URL, stop the services, then
+restart with `.\scripts\start-local.ps1 -WorkerProjectId <project-id>`. For an
+existing dedicated demo project, start directly with that ID. The local worker
+fails closed without an explicit project scope and dispatches, recovers, and
+executes only jobs for that project.
 
 Stop only the processes started by the local launcher with
 `.\scripts\stop-local.ps1`. Logs and process IDs are stored under the ignored
@@ -110,5 +117,7 @@ The [isolated infrastructure harness](docs/infrastructure-acceptance.md)
 exercises real queue/storage failure paths when a Linux Docker runner is available.
 
 Authentication uses FastAPI email/password sessions. See [signup approval and super-admin management](docs/authentication.md).
+
+For hosted deployment, use [Vercel and Railway deployment](docs/VERCEL_RAILWAY_DEPLOYMENT.md).
 
 The optional cross-project management assistant requires the additional `PORTFOLIO_ADMIN_EMAILS` allowlist and per-project external-AI consent. See [the management assistant guide](docs/management-assistant.md) before enabling it.

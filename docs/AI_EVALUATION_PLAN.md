@@ -14,7 +14,7 @@ Read alongside [the assessment](./INTERNSHIP_AI_ENGINEERING_ASSESSMENT.md) and [
 - No verified live extraction-to-approved-baseline-to-analysis journey exists in the inspected evidence.
 - No held-out model-quality score, production latency estimate, or measured token cost can presently be reported.
 
-See [evaluation implementation](../apps/api/app/evaluation.py), [fixture](../datasets/eval/shopflow-v1.json), [CLI](../scripts/evaluate_hybrid_analysis.py), and [evaluation documentation](./evaluation.md).
+See [evaluation implementation](../apps/api/app/domains/evaluation/evaluation.py), [fixture](../datasets/eval/shopflow-v1.json), [CLI](../scripts/evaluate_hybrid_analysis.py), and [evaluation documentation](./evaluation.md).
 
 ## 2. Questions the experiments must answer
 

@@ -1,9 +1,11 @@
-from app.integration_models import IntegrationConnection, IntegrationRecord
-from app.models import Member, Project
-from app.operation_models import Operation
-from app.recovery_models import RecoveryPlan
+from app.domains.integrations.integration_models import IntegrationConnection, IntegrationRecord
+from app.domains.recovery.recovery_models import RecoveryPlan
 from app.requirement_models import Requirement, RequirementVersion
-from app.source_models import Document, DocumentVersion
+from app.domains.sources.source_models import Document, DocumentVersion
+from app.evidence_models import DeliveryArtifact
+from app.models import Member, Project, now
+from app.operation_models import Operation
+from app.planning_models import TaskPlan
 
 
 def test_workspace_counts_and_project_isolation(client, login, database):
@@ -11,11 +13,44 @@ def test_workspace_counts_and_project_isolation(client, login, database):
         for identifier in ("visible", "hidden"):
             db.add(Project(id=identifier, name=identifier, owner_id="admin"))
         db.add(Project(id="archived", name="archived", owner_id="admin", status="archived"))
+        db.add(
+            Project(
+                id="deleted",
+                name="deleted",
+                owner_id="admin",
+                status="archived",
+                deleted_at=now(),
+            )
+        )
         db.flush()
         db.add_all(
             [
                 Member(project_id="visible", user_id="member", role="member"),
                 Member(project_id="archived", user_id="member", role="member"),
+                Member(project_id="hidden", user_id="admin", role="lead"),
+                DeliveryArtifact(
+                    id="visible-task",
+                    project_id="visible",
+                    kind="task",
+                    external_id="visible-task",
+                    title="Review checkout evidence",
+                    status="todo",
+                ),
+                DeliveryArtifact(
+                    id="hidden-task",
+                    project_id="hidden",
+                    kind="task",
+                    external_id="hidden-task",
+                    title="Hidden project task",
+                    status="todo",
+                ),
+            ]
+        )
+        db.flush()
+        db.add_all(
+            [
+                TaskPlan(artifact_id="visible-task", project_id="visible", assigned_to="member"),
+                TaskPlan(artifact_id="hidden-task", project_id="hidden", assigned_to="admin"),
             ]
         )
         for identifier in ("visible", "hidden"):
@@ -34,19 +69,132 @@ def test_workspace_counts_and_project_isolation(client, login, database):
                 )
             )
         db.commit()
-    login("member")
+    session = login("member")
+    assert session.json()["project_roles"] == ["member"]
     response = client.get("/api/v1/workspace/overview")
     assert response.status_code == 200
     assert response.json()["project_count"] == 2
     assert response.json()["active_projects"] == 1
     assert response.json()["pending_requirements"] == 1
-    assert {item["project_id"] for item in response.json()["attention"]} == {"visible"}
+    assert response.json()["attention"] == []
+    assert {item["id"] for item in response.json()["projects"]} == {"visible", "archived"}
+    assert [item["title"] for item in response.json()["assigned_tasks"]] == [
+        "Review checkout evidence"
+    ]
     assert client.get("/api/v1/workspace/overview?project_id=hidden").status_code == 404
     assert client.get("/api/v1/projects/hidden/readiness").status_code == 404
     login("outsider")
     empty_workspace = client.get("/api/v1/workspace/overview").json()
     assert empty_workspace["project_count"] == 0
     assert empty_workspace["active_projects"] == 0
+
+
+def test_admin_dashboard_is_restricted_and_reports_recoverable_projects(client, login, database):
+    with database() as db:
+        db.add_all(
+            [
+                Project(id="active-project", name="Active", owner_id="admin"),
+                Project(
+                    id="completed-project",
+                    name="Completed",
+                    owner_id="admin",
+                    status="completed",
+                ),
+                Project(
+                    id="archived-project", name="Archived", owner_id="admin", status="archived"
+                ),
+                Project(
+                    id="deleted-project",
+                    name="Recoverable",
+                    owner_id="admin",
+                    status="archived",
+                    deleted_at=now(),
+                ),
+            ]
+        )
+        db.flush()
+        db.add_all(
+            [
+                Member(project_id="active-project", user_id="admin", role="lead"),
+                IntegrationConnection(
+                    id="integration-error",
+                    project_id="active-project",
+                    provider="jira",
+                    actor_id="admin",
+                    status="connected",
+                    generation="test-generation",
+                    last_error="private provider details are not part of this response",
+                ),
+                Operation(
+                    id="failed-project-operation",
+                    project_id="active-project",
+                    actor_id="admin",
+                    kind="extraction",
+                    status="failed",
+                    payload={},
+                ),
+            ]
+        )
+        db.commit()
+
+    login("admin")
+    response = client.get("/api/v1/admin/dashboard")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["total_projects"] == 3
+    assert body["active_projects"] == 1
+    assert body["completed_projects"] == 1
+    assert body["archived_projects"] == 1
+    assert body["deleted_projects"] == 1
+    assert body["total_users"] == 5
+    assert body["project_memberships"] == 1
+    assert body["failed_project_operations"] == 1
+    assert body["integrations_with_errors"] == 1
+    assert [row["id"] for row in body["recoverable_projects"]] == ["deleted-project"]
+    assert "private provider details" not in response.text
+    assert "encrypted_tokens" not in response.text
+
+    login("lead")
+    assert client.get("/api/v1/admin/dashboard").status_code == 403
+
+
+def test_review_queue_includes_only_projects_where_user_is_a_lead(client, login, database):
+    with database() as db:
+        for project_id in ("lead-project", "member-project", "outside-project"):
+            db.add(Project(id=project_id, name=project_id, owner_id="admin"))
+            db.add(Requirement(id=project_id, project_id=project_id, code="R1"))
+        db.flush()
+        db.add_all(
+            [
+                Member(project_id="lead-project", user_id="lead", role="lead"),
+                Member(project_id="member-project", user_id="lead", role="member"),
+            ]
+        )
+        for project_id in ("lead-project", "member-project", "outside-project"):
+            db.add(
+                RequirementVersion(
+                    id=f"{project_id}-draft",
+                    project_id=project_id,
+                    requirement_id=project_id,
+                    title=f"{project_id} draft",
+                    content="Synthetic requirement",
+                    version_number=1,
+                    status="draft",
+                    created_by="admin",
+                )
+            )
+        db.commit()
+
+    session = login("lead")
+    assert session.json()["project_roles"] == ["lead", "member"]
+    response = client.get("/api/v1/workspace/overview")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["project_count"] == 2
+    assert body["pending_requirements"] == 2
+    assert {item["project_id"] for item in body["attention"]} == {"lead-project"}
+    member_project = client.get("/api/v1/workspace/overview?project_id=member-project").json()
+    assert member_project["attention"] == []
 
 
 def test_project_readiness_uses_current_versions_and_surfaces_source_and_job_state(
@@ -178,6 +326,13 @@ def test_project_readiness_uses_current_versions_and_surfaces_source_and_job_sta
     assert body["approved_requirements"] == 0
     assert body["draft_requirements"] == 1
     assert body["rejected_requirements"] == 1
+    readiness_by_provider = {
+        row["provider"]: row for row in body["integrations"]
+    }
+    assert set(readiness_by_provider) == {"jira", "drive"}
+    assert readiness_by_provider["jira"]["status"] == "not_connected"
+    assert readiness_by_provider["jira"]["assigned"] is False
+    assert readiness_by_provider["drive"]["assigned"] is True
     assert body["integrations"][0]["assigned"] is True
     assert body["integrations"][0]["synced_sources"] == 1
     assert body["failed_operations"][0]["kind"] == "extraction"
@@ -225,7 +380,7 @@ def test_recovery_attention_is_project_scoped_and_only_ready_drafts(client, logi
         for project_id in ("visible", "hidden"):
             db.add(Project(id=project_id, name=project_id, owner_id="admin"))
         db.flush()
-        db.add(Member(project_id="visible", user_id="member", role="member"))
+        db.add(Member(project_id="visible", user_id="member", role="lead"))
         for identifier, project_id, status, generation in (
             ("ready", "visible", "draft", "deterministic"),
             ("working", "visible", "draft", "running"),

@@ -90,7 +90,7 @@ def test_keys_are_actor_scoped_and_replay_rechecks_authorization(client, login, 
 
 
 def test_failed_transaction_does_not_consume_key(client, login, database, monkeypatch):
-    from app import project_creation
+    from app.domains.projects import project_creation
 
     login()
     headers = {"Idempotency-Key": "retry-after-rollback"}
@@ -125,7 +125,7 @@ def test_concurrent_project_creation_postgresql(database, login, different_paylo
     from threading import Barrier
 
     from app.models import LoginSession
-    from app.project_creation import create_project
+    from app.domains.projects.project_creation import create_project
     from app.schemas import ProjectCreate
     from app.security import Principal
     from fastapi import HTTPException

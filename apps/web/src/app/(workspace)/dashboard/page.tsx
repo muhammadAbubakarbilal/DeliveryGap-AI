@@ -1,10 +1,9 @@
-import { ManagementDashboard } from "@/components/management-dashboard";
-import { WorkspaceOverview } from "@/components/workspace-overview";
+import { PlatformDashboard } from "@/features/management/platform-dashboard";
+import { WorkspaceOverview } from "@/features/projects/workspace-overview";
 import { requireSession } from "@/lib/server-api";
 
 export default async function Dashboard() {
   const session = await requireSession();
-  return session.portfolio_assistant_access
-    ? <ManagementDashboard />
-    : <WorkspaceOverview />;
+  if (session.user.is_admin) return <PlatformDashboard />;
+  return <WorkspaceOverview />;
 }

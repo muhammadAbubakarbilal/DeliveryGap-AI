@@ -1,8 +1,8 @@
 from uuid import uuid4
 
+from app.domains.sources.source_storage import get_storage
+from app.jobs.source_jobs import run_parse
 from app.main import app
-from app.source_jobs import run_parse
-from app.source_storage import get_storage
 from test_foundation import create_project
 
 

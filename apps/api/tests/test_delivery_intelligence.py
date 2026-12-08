@@ -49,7 +49,8 @@ def test_delivery_provider_validation_and_task_claims(client, login, database, m
             return json.dumps({"findings": rows})
 
     monkeypatch.setattr(
-        "app.delivery_intelligence_service.get_ai_provider", lambda _provider: Gateway()
+        "app.domains.delivery.delivery_intelligence_service.get_ai_provider",
+        lambda _provider: Gateway(),
     )
     response = client.post(
         base + "/delivery-intelligence/analyze",

@@ -41,6 +41,7 @@ class SessionOut(BaseModel):
     csrf_token: str
     auth_provider: str = "local"
     portfolio_assistant_access: bool = False
+    project_roles: list[Role]
 
 
 class UserCreate(Input):

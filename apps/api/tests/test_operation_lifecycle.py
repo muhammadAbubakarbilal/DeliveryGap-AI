@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from app.operation_jobs import execute_with
+from app.jobs.operation_jobs import execute_with
 from app.operation_models import Operation
 from app.scenario_models import ScenarioRun
 from test_grounded_analysis import authorized_baseline
@@ -60,8 +60,8 @@ def test_cancel_reconciles_target_and_rejects_late_worker(
             return json.dumps({"findings": [], "explanation": "Late explanation"})
 
     module = {
-        "requirement_quality": "requirement_quality_service",
-        "recovery_recommendation": "recovery_service",
+        "requirement_quality": "domains.requirements.requirement_quality_service",
+        "recovery_recommendation": "domains.recovery.recovery_service",
         "workflow_explanation": "workflow_explanations",
     }[kind]
     monkeypatch.setattr(f"app.{module}.get_ai_provider", lambda _: Provider())
@@ -129,7 +129,7 @@ def test_old_cancellation_cannot_clear_new_explanation(client, login, database):
 def test_quality_retry_fences_previous_attempt_and_completed_cancel_conflicts(
     client, login, database, monkeypatch
 ):
-    from app.requirement_quality_models import RequirementQualityRun
+    from app.domains.requirements.requirement_quality_models import RequirementQualityRun
     from sqlalchemy import select
 
     base, baseline = authorized_baseline(client, login, database)
@@ -156,7 +156,10 @@ def test_quality_retry_fences_previous_attempt_and_completed_cancel_conflicts(
                 )
             return json.dumps({"findings": []})
 
-    monkeypatch.setattr("app.requirement_quality_service.get_ai_provider", lambda _: Provider())
+    monkeypatch.setattr(
+        "app.domains.requirements.requirement_quality_service.get_ai_provider",
+        lambda _: Provider(),
+    )
     execute_with(database, operation_id)
     assert target()["status"] == "queued"
     execute_with(database, operation_id)
@@ -227,8 +230,8 @@ def test_cancel_queued_operation_does_not_execute(client, login, database, kind)
 def test_terminal_dispatch_failure_reconciles_target(
     client, login, database, monkeypatch, kind, field, failure
 ):
-    from app.integration_providers import IntegrationFailure
-    from app.operation_jobs import dispatch_operations
+    from app.domains.integrations.integration_providers import IntegrationFailure
+    from app.jobs.operation_jobs import dispatch_operations
 
     base, baseline = authorized_baseline(client, login, database)
     operation_id, target = enqueue_target(client, base, baseline, kind)
@@ -237,7 +240,9 @@ def test_terminal_dispatch_failure_reconciles_target(
         def unavailable(*args):
             raise IntegrationFailure("Synthetic access loss")
 
-        monkeypatch.setattr("app.integration_access.verify_remote_access", unavailable)
+        monkeypatch.setattr(
+            "app.domains.integrations.integration_access.verify_remote_access", unavailable
+        )
         execute_with(database, operation_id)
     else:
         with database() as db:
@@ -245,8 +250,8 @@ def test_terminal_dispatch_failure_reconciles_target(
             operation.status, operation.attempts = "running", 3
             operation.lease_until = None
             db.commit()
-        monkeypatch.setattr("app.operation_jobs.SessionLocal", database)
-        monkeypatch.setattr("app.integration_jobs.enqueue_due_jira_syncs", lambda _: None)
+        monkeypatch.setattr("app.jobs.operation_jobs.SessionLocal", database)
+        monkeypatch.setattr("app.jobs.integration_jobs.enqueue_due_jira_syncs", lambda _: None)
         dispatch_operations()
     assert target()[field] == "failed"
     with database() as db:

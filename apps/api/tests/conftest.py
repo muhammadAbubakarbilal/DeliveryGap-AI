@@ -1,5 +1,6 @@
 import os
 from collections.abc import Generator
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -10,8 +11,27 @@ from sqlalchemy.pool import StaticPool
 
 
 def pytest_configure() -> None:
+    from app.db.safety import (
+        DatabaseSafetyError,
+        assert_not_primary_production_database,
+    )
+
+    root = Path(__file__).resolve().parents[3]
+    try:
+        assert_not_primary_production_database(
+            os.environ.get("TEST_DATABASE_URL"),
+            (
+                os.environ.get("DATABASE_URL"),
+                os.environ.get("DATABASE_URL_UNPOOLED"),
+            ),
+            root,
+        )
+    except DatabaseSafetyError as exc:
+        raise pytest.UsageError(str(exc)) from exc
+
     os.environ["APP_ENV"] = "test"
-    os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://test:test@localhost:5432/test")
+    os.environ["DATABASE_URL"] = "postgresql+psycopg://test:test@localhost:5432/test"
+    os.environ["DATABASE_URL_UNPOOLED"] = ""
 
 
 @pytest.fixture
@@ -23,7 +43,7 @@ def database() -> Generator[sessionmaker[Session], None, None]:
     """
     from importlib import import_module
 
-    from app.db import Base
+    from app.db.session import Base
 
     import_module("app.main")
     from app.models import User
@@ -91,7 +111,7 @@ def database() -> Generator[sessionmaker[Session], None, None]:
 
 @pytest.fixture
 def client(database) -> Generator[TestClient, None, None]:
-    from app.db import get_db
+    from app.db.session import get_db
     from app.main import app
 
     def override():

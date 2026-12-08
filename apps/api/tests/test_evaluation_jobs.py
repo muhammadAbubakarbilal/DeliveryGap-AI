@@ -1,8 +1,8 @@
 import json
 from uuid import uuid4
 
-import app.evaluation_datasets as evaluation_datasets
-from app.operation_jobs import execute_with
+import app.domains.evaluation.evaluation_datasets as evaluation_datasets
+from app.jobs.operation_jobs import execute_with
 from app.operation_models import Operation
 from test_operations import baseline, post
 
@@ -127,7 +127,7 @@ def test_evaluation_requires_synthetic_ack_and_project_consent(client, login, da
 def test_evaluation_worker_runs_with_synthetic_fixture_and_persists_summary(
     client, login, database, monkeypatch
 ):
-    from app import evaluation_service
+    from app.domains.evaluation import evaluation_service
 
     base, _ = baseline(client, login, database)
     assert client.patch(base + "/ai-consent", json={"enabled": True}).status_code == 200
@@ -182,7 +182,7 @@ def test_evaluation_worker_runs_with_synthetic_fixture_and_persists_summary(
 def test_evaluation_worker_rechecks_consent_before_provider_call(
     client, login, database, monkeypatch
 ):
-    from app import evaluation_service
+    from app.domains.evaluation import evaluation_service
 
     base, _ = baseline(client, login, database)
     assert client.patch(base + "/ai-consent", json={"enabled": True}).status_code == 200
@@ -208,7 +208,7 @@ def test_evaluation_worker_rechecks_consent_before_provider_call(
 
 
 def test_evaluation_stops_after_cancellation_before_next_case(client, login, database, monkeypatch):
-    from app import evaluation_service
+    from app.domains.evaluation import evaluation_service
 
     base, _ = baseline(client, login, database)
     assert client.patch(base + "/ai-consent", json={"enabled": True}).status_code == 200

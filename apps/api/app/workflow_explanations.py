@@ -13,14 +13,14 @@ from app.ai_gateway import GatewayUnavailable, get_ai_provider
 from app.analysis_models import Finding
 from app.commands import lock_write, remember, replay
 from app.config import get_settings
+from app.domains.integrations.integration_access import current_artifact_clause
+from app.domains.risk.risk_models import ProjectRisk
+from app.domains.sources.extraction import permitted
 from app.evidence_models import ArtifactLink, DeliveryArtifact
-from app.extraction import permitted
-from app.integration_access import current_artifact_clause
 from app.models import Project, User, new_id, now
 from app.operation_models import Operation
 from app.operation_schemas import OperationOut
 from app.planning_models import CommercialAssessment, ProjectPlan, TaskPlan
-from app.risk_models import ProjectRisk
 from app.scenario_models import ScenarioRun
 from app.security import Principal, audit, aware
 

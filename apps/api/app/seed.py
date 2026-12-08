@@ -2,7 +2,7 @@ import os
 
 from sqlalchemy import select
 
-from app.db import SessionLocal
+from app.db.session import SessionLocal
 from app.models import User
 from app.security import audit, hasher
 

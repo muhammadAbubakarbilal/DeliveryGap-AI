@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, message } from "@/lib/api";
 import type { components } from "@/lib/api-types";
-import { useSession } from "@/components/shell";
+import { useSession } from "@/components/layout/shell";
 type Client = components["schemas"]["ClientOut"];
 
 export default function Clients() {

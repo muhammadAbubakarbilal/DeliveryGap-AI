@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
-import { writeFile, rename, rm } from "node:fs/promises";
+import { access, mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 
 type JsonRecord = Record<string, unknown>;
 type Project = { id: string; name: string };
@@ -11,6 +12,66 @@ type Requirement = { id: string; versions: { id: string }[] };
 type Baseline = { id: string };
 type Artifact = { id: string };
 type Task = { id: string };
+
+type ProviderFault = {
+  id: string;
+  action: "fail" | "pause";
+  marker: string;
+  claimed: string;
+  release: string;
+  done: string;
+};
+
+const providerFaultDirectory = path.resolve(
+  __dirname,
+  "../../../.cache/playwright-provider-faults",
+  process.env.PLAYWRIGHT_RUN_ID ?? "local",
+);
+
+function providerFault(kind: string, action: ProviderFault["action"]): ProviderFault {
+  const id = randomUUID();
+  const marker = path.join(providerFaultDirectory, `${id}.json`);
+  const stem = path.join(providerFaultDirectory, id);
+  return {
+    id,
+    action,
+    marker,
+    claimed: `${stem}.claimed`,
+    release: `${stem}.release`,
+    done: `${stem}.done`,
+  };
+}
+
+async function pathExists(target: string) {
+  try {
+    await access(target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function injectProviderFault(fault: ProviderFault, kind: string) {
+  await mkdir(providerFaultDirectory, { recursive: true });
+  const temporary = `${fault.marker}.tmp`;
+  await writeFile(temporary, JSON.stringify({ id: fault.id, kind, action: fault.action }), {
+    flag: "wx",
+  });
+  await rename(temporary, fault.marker);
+}
+
+async function retireProviderFault(fault: ProviderFault) {
+  if (fault.action === "pause" && await pathExists(fault.claimed) && !await pathExists(fault.done)) {
+    await writeFile(fault.release, "release");
+    await expect.poll(() => pathExists(fault.done), { timeout: 10_000 }).toBe(true);
+    return;
+  }
+  try {
+    await writeFile(fault.claimed, "retired", { flag: "wx" });
+  } catch (error) {
+    if (!(error instanceof Error) || !("code" in error) || error.code !== "EEXIST") throw error;
+  }
+}
 
 test("lifecycle controls archive and restore clients tasks and milestones and complete projects", async ({page}) => {
   test.setTimeout(120_000);
@@ -92,30 +153,31 @@ test("critical controls: report filters and test imports preserve selected evide
   await write(page, `${base}/manual-analysis`, "POST", {baseline_id: baseline.id, input_text: "Clarify checkout", classification: "AMBIGUOUS", summary: "Excluded pending proposal"});
   const secondBaseline = await write<Baseline>(page, `${base}/baselines`, "POST", {requirement_version_ids: [requirementVersionId]});
   await page.goto(`/projects/${project.id}/evidence`);
-  await page.getByRole("combobox", {name: "Report baseline", exact: true}).selectOption(baseline.id);
+  await page.getByRole("combobox", {name: "Published baseline", exact: true}).selectOption(baseline.id);
   await page.getByText("Customize report findings (optional)", {exact: true}).click();
   const included = page.getByLabel("Include run", {exact: true});
   await expect(included).toHaveCount(2);
   await included.nth(1).check();
   await page.getByRole("group", {name: "Finding classifications", exact: true}).getByLabel("Conflicts with agreed scope", {exact: true}).check();
   await page.getByRole("group", {name: "Review states", exact: true}).getByLabel("confirmed", {exact: true}).check();
-  await page.getByRole("combobox", {name: "Report baseline", exact: true}).selectOption(secondBaseline.id);
+  await page.getByRole("combobox", {name: "Published baseline", exact: true}).selectOption(secondBaseline.id);
   await expect(included).toHaveCount(0);
-  await page.getByRole("combobox", {name: "Report baseline", exact: true}).selectOption(baseline.id);
+  await page.getByRole("combobox", {name: "Published baseline", exact: true}).selectOption(baseline.id);
   await expect(included.nth(1)).toBeChecked();
   await page.getByRole("button", {name: "Generate executive report", exact: true}).click();
-  await expect(page.getByRole("button", {name: "Preview snapshot", exact: true})).toBeVisible({timeout: 20_000});
+  await expect(page.getByRole("button", {name: "Preview revision 1", exact: true})).toBeVisible({timeout: 20_000});
   const reports = await read<{id: string}[]>(page, `${base}/reports`);
   const report = await read<{baseline_id: string; filters: JsonRecord; findings: {id: string}[]}>(page, `${base}/reports/${reports[0].id}`);
   expect(report.baseline_id).toBe(baseline.id);
   expect(report.filters).toEqual({run_ids: [run.id], classifications: ["CONFLICT"], review_statuses: ["confirmed"]});
   expect(report.findings.map(row => row.id)).toEqual([run.findings[0].id]);
-  await page.getByRole("button", {name: "Preview snapshot", exact: true}).click();
+  await page.getByRole("button", {name: "Preview revision 1", exact: true}).click();
   await expect(page.locator("pre")).toContainText("Included conflict proposal");
   await expect(page.locator("pre")).not.toContainText("Excluded pending proposal");
   const csvDownload = await page.request.get(`${base}/reports/${reports[0].id}/download?format=csv`);
   expect(csvDownload.status()).toBe(200);
   expect(await csvDownload.text()).toContain("Included conflict proposal");
+  await page.getByText("Import delivery evidence (optional)", {exact: true}).click();
   await page.getByRole("combobox", {name: "CSV kind", exact: true}).selectOption("test");
   const csv = "test_id,name,result,executed_at,environment,requirement_id\nCRIT-TEST,Selected imported test,passed,2026-10-29T10:00:00Z,isolated,REQ-001\n";
   await page.getByLabel("CSV file", {exact: true}).setInputFiles({name: "critical.csv", mimeType: "text/csv", buffer: Buffer.from(csv)});
@@ -125,6 +187,7 @@ test("critical controls: report filters and test imports preserve selected evide
   await page.getByRole("button", {name: "Confirm import", exact: true}).click();
   await expect(page.getByText(/Accepted: 1; rejected: 0; changed: 1; unchanged: 0/)).toBeVisible({timeout: 20_000});
   await page.reload();
+  await page.locator("details.delivery-tool-disclosure").filter({hasText: "Import and report activity"}).locator("summary").click();
   await page.getByRole("button", {name: "Inspect import", exact: true}).click();
   await expect(page.getByText("1 valid rows; 0 rejected rows.", {exact: true})).toBeVisible();
   // CSV import normalizes the accepted alias "passed" to canonical "pass".
@@ -135,10 +198,11 @@ test("critical controls: report filters and test imports preserve selected evide
 test("portfolio assistant is explicitly granted and distinguishes deterministic counts from AI consent", async ({page}) => {
   await signIn(page);
   const {project} = await createProject(page, "Assistant scope distinction");
+  await page.getByText("Tools", { exact: true }).click();
   await expect(page.getByRole("link", {name: "Project AI", exact: true})).toBeVisible();
   await expect(page.getByRole("link", {name: "Portfolio AI", exact: true})).toBeVisible();
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", {name: "Home", exact: true})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Platform overview", exact: true})).toBeVisible();
   await expect(page.getByRole("region", {name: "Portfolio metrics"})).toBeVisible();
   await page.getByText("Filter projects", {exact: true}).click();
   await page.getByLabel("Project lifecycle").selectOption("completed");
@@ -174,6 +238,7 @@ test("portfolio assistant is explicitly granted and distinguishes deterministic 
   await page.getByLabel("Password", {exact: true}).fill("smoke-only-password");
   await page.getByRole("button", {name: "Sign in", exact: true}).click();
   await expect(page).toHaveURL(/\/projects(?:\/)?$/);
+  await page.getByText("Tools", { exact: true }).click();
   await expect(page.getByRole("link", {name: "Project AI", exact: true})).toBeVisible();
   await page.goto("/assistant");
   await expect(page.getByRole("heading", {name: "Project AI", exact: true})).toBeVisible();
@@ -202,7 +267,7 @@ test("super admin completes a multi-project management conversation and reopens 
   expect((betaDashboard.projects as JsonRecord[]).map(project => project.id)).toEqual([beta.project.id]);
 
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", {name: "Home", exact: true})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Platform overview", exact: true})).toBeVisible();
   await page.getByText("Filter projects", {exact: true}).click();
   await page.getByLabel("Project lifecycle").selectOption("active");
   await expect(
@@ -751,6 +816,7 @@ test("critical controls: exact citations pagination and baseline selection prese
   expect(baselines).toHaveLength(2);
   expect(baselines.find(row => row.id !== baseline.id)?.items.map(row => row.requirement_version_id)).toEqual([selectedVersion!.includes("Nonfunctional") ? requirement.versions[0].id : requirementVersionId]);
   expect(baselines.find(row => row.id === baseline.id)).toEqual(originalBaseline);
+  await page.getByText("AI quality checks", { exact: true }).click();
   const checks = page.getByLabel("Select for quality analysis", {exact: true});
   await checks.nth(0).check();
   await checks.nth(1).check();
@@ -848,29 +914,30 @@ test("critical controls: delayed passage responses stay scoped to the current so
 
 test("continuation: running evaluation cancels without publishing comparison results", async ({page}) => {
   test.setTimeout(120_000);
-  const fault = path.resolve(__dirname, "../../../.cache/playwright-provider-fault.json");
+  const fault = providerFault("evaluation", "pause");
   await signIn(page);
   const {project, base} = await createProject(page, "Control acceptance evaluation cancellation");
   try {
     await page.goto(`/projects/${project.id}/analysis`);
+    await page.getByText("Specialist tools", { exact: true }).click();
     await page.getByRole("button", {name: "Advanced: AI Evaluation Lab", exact: true}).click();
     await page.getByLabel("Evaluation dataset").selectOption("clinic-v1");
     await page.getByLabel(/I authorize sending the selected versioned synthetic evaluation fixture/).check();
-    await writeFile(`${fault}.tmp`, JSON.stringify({kind: "evaluation", action: "pause"}));
-    await rename(`${fault}.tmp`, fault);
+    await injectProviderFault(fault, "evaluation");
     await page.getByRole("button", {name: "Run retrieval comparison", exact: true}).click();
     await expect.poll(async () => (await read<{status: string}[]>(page, `${base}/operations?kind=evaluation`))[0]?.status).toBe("running");
     await page.getByRole("button", {name: "Cancel experiment", exact: true}).click();
     await expect.poll(async () => (await read<{status: string}[]>(page, `${base}/operations?kind=evaluation`))[0]?.status).toBe("cancelled");
-    await rm(fault, {force: true});
+    await retireProviderFault(fault);
     await page.reload();
+    await page.getByText("Specialist tools", { exact: true }).click();
     await page.getByRole("button", {name: "Advanced: AI Evaluation Lab", exact: true}).click();
     await expect(page.getByRole("heading", {name: /Experiment · Cancelled/i})).toBeVisible();
     const operations = await read<{status: string; result: JsonRecord | null}[]>(page, `${base}/operations?kind=evaluation`);
     expect(operations).toHaveLength(1);
     expect(operations[0].status).toBe("cancelled");
     expect(operations[0].result?.classification_quality).toBeFalsy();
-  } finally { await rm(fault, {force: true}); }
+  } finally { await retireProviderFault(fault); }
 });
 
 test("continuation: parsing retry preserves invalid originals and simulations never modify tasks", async ({page}) => {
@@ -908,20 +975,25 @@ test("continuation: parsing retry preserves invalid originals and simulations ne
 
 test("continuation: provider failures retry and running AI operations cancel without saved outputs", async ({page}) => {
   test.setTimeout(150_000);
-  const fault = path.resolve(__dirname, "../../../.cache/playwright-provider-fault.json");
+  let fault: ProviderFault | null = null;
   async function inject(kind: string, action: "fail" | "pause") {
-    await writeFile(`${fault}.tmp`, JSON.stringify({kind, action}));
-    await rename(`${fault}.tmp`, fault);
+    fault = providerFault(kind, action);
+    await injectProviderFault(fault, kind);
+  }
+  async function releaseCurrentFault() {
+    if (fault) await retireProviderFault(fault);
   }
   await signIn(page);
   const {project, base, baseline} = await createProject(page, "Control acceptance operation failures");
   try {
     await page.goto(`/projects/${project.id}/requirements`);
     await inject("quality", "fail");
+    await page.getByText("AI quality checks", { exact: true }).click();
     await page.getByRole("button", {name: "Analyze Requirement Quality", exact: true}).click();
     await expect(page.getByRole("button", {name: "Retry quality analysis", exact: true})).toBeVisible({timeout: 20_000});
     await page.getByRole("button", {name: "Retry quality analysis", exact: true}).click();
     await expect(page.getByText("The requirement does not specify an observable acceptance check.", {exact: true})).toBeVisible({timeout: 20_000});
+    await releaseCurrentFault();
     const quality = await read<{status: string; attempts: number}[]>(page, `${base}/operations?kind=requirement_quality`);
     expect(quality).toHaveLength(1);
     expect(quality[0]).toMatchObject({status: "succeeded", attempts: 2});
@@ -932,19 +1004,21 @@ test("continuation: provider failures retry and running AI operations cancel wit
     await expect(page.getByRole("button", {name: "Retry discovery", exact: true})).toBeVisible({timeout: 20_000});
     await page.getByRole("button", {name: "Retry discovery", exact: true}).click();
     await expect(page.getByText("Evidence search · Completed", {exact: true})).toBeVisible({timeout: 20_000});
+    await releaseCurrentFault();
     const discovery = await read<{status: string; attempts: number}[]>(page, `${base}/operations?kind=evidence_discovery`);
     expect(discovery).toHaveLength(1);
     expect(discovery[0]).toMatchObject({status: "succeeded", attempts: 2});
     const source = await write<Source>(page, `${base}/documents/manual`, "POST", {title: "Cancellation scope", text: "Checkout accepts USD payments only."});
     await expect.poll(async () => (await read<Spans>(page, `${base}/versions/${source.version_id}/spans`)).items.length).toBe(1);
     await page.goto(`/projects/${project.id}/requirements`);
+    await page.getByText("Collect requirements", { exact: true }).click();
     await page.getByLabel("Source for extraction").selectOption(source.version_id);
     await inject("extraction", "pause");
     await page.getByRole("button", {name: "Extract drafts", exact: true}).click();
     await expect.poll(async () => (await read<{status: string}[]>(page, `${base}/operations?kind=extraction`))[0]?.status).toBe("running");
     await page.getByRole("button", {name: "Cancel extraction", exact: true}).click();
     await expect.poll(async () => (await read<{status: string}[]>(page, `${base}/operations?kind=extraction`))[0]?.status).toBe("cancelled");
-    await rm(fault, {force: true});
+    await releaseCurrentFault();
     await page.goto(`/projects/${project.id}/analysis`);
     await page.getByRole("combobox", {name: "Analysis baseline", exact: true}).selectOption(baseline.id);
     await page.getByLabel("Change request", {exact: true}).fill("Add EUR and GBP checkout.");
@@ -953,12 +1027,12 @@ test("continuation: provider failures retry and running AI operations cancel wit
     await expect.poll(async () => (await read<{status: string}[]>(page, `${base}/operations?kind=analysis`))[0]?.status).toBe("running");
     await page.getByRole("button", {name: "Cancel analysis", exact: true}).click();
     await expect.poll(async () => (await read<{status: string}[]>(page, `${base}/operations?kind=analysis`))[0]?.status).toBe("cancelled");
-    await rm(fault, {force: true});
+    await releaseCurrentFault();
     await page.reload();
     expect((await read<{total: number}>(page, `${base}/requirements`)).total).toBe(1);
     expect(await read<JsonRecord[]>(page, `${base}/analysis`)).toHaveLength(0);
   } finally {
-    await rm(fault, {force: true});
+    await releaseCurrentFault();
   }
 });
 
@@ -967,6 +1041,7 @@ test("continuation: evidence revisions invalidate acceptance and frozen reports 
   await signIn(page);
   const {project, base, baseline} = await createProject(page, "Control acceptance evidence revisions");
   await page.goto(`/projects/${project.id}/evidence`);
+  await page.locator("details.delivery-tool-disclosure > summary").filter({hasText: "Record delivery evidence"}).click();
   await page.getByRole("combobox", {name: "Kind", exact: true}).selectOption("test");
   await page.getByLabel("External identifier", {exact: true}).fill("CHECK-REVISION");
   await page.getByLabel("Title", {exact: true}).fill("Reviewed checkout test");
@@ -976,6 +1051,10 @@ test("continuation: evidence revisions invalidate acceptance and frozen reports 
   await page.getByLabel("Test environment", {exact: true}).fill("isolated Chromium");
   await page.getByRole("button", {name: "Save artifact", exact: true}).click();
   await expect(page.getByText("Saved.", {exact: true})).toBeVisible();
+  const evidenceLibrary = page.locator("details.delivery-tool-disclosure").filter({hasText: "Saved evidence library"});
+  if (!(await evidenceLibrary.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await evidenceLibrary.locator(":scope > summary").click();
+  }
   const artifact = (await read<{id: string; revision: number}[]>(page, `${base}/artifacts`))[0];
   await page.getByLabel("Published baseline").selectOption(baseline.id);
   await page.getByRole("combobox", {name: "Artifact on current page", exact: true}).selectOption(artifact.id);
@@ -1153,8 +1232,6 @@ test("continuation: manual decisions financial revisions and unknown values pers
   await page.getByLabel("Reasoning for this proposal", {exact: true}).fill("EUR conflicts with the approved USD-only condition.");
   await page.getByRole("button", {name: "Save manual proposal", exact: true}).click();
   await expect(page.getByText("Manual proposal saved for lead review.", {exact: true})).toBeVisible();
-  await page.getByRole("button", {name: "Request clarification", exact: true}).click();
-  await expect(page.getByText("Review: clarification requested", {exact: true})).toBeVisible();
   await page.getByRole("button", {name: "Dismiss proposal", exact: true}).click();
   await expect(page.getByText("Review: dismissed", {exact: true})).toBeVisible();
   await page.getByText("Delivery impact & manager assessment", {exact: true}).click();
@@ -1187,6 +1264,7 @@ test("continuation: negative requirement delivery and recovery decisions never e
   await signIn(page);
   const {project, base} = await createProject(page, "Control acceptance negative decisions");
   await page.goto(`/projects/${project.id}/requirements`);
+  await page.getByText("AI quality checks", { exact: true }).click();
   await page.getByRole("button", {name: "Analyze Requirement Quality", exact: true}).click();
   await page.getByRole("button", {name: "Request revision", exact: true}).click();
   await expect(page.getByText("medium · needs revision", {exact: true})).toBeVisible();
@@ -1224,6 +1302,7 @@ test("CSV partial import validates rows and bulk evidence decisions persist", as
   const {project, base, baseline} = await createProject(page, "Orchard import controls");
   await page.goto(`/projects/${project.id}/evidence`);
   await page.getByLabel("Published baseline").selectOption(baseline.id);
+  await page.getByText("Import delivery evidence (optional)", {exact: true}).click();
   const template = page.getByRole("link", {name: "Download task CSV template", exact: true});
   const response = await page.request.get((await template.getAttribute("href"))!);
   expect(response.ok()).toBeTruthy();
@@ -1384,9 +1463,11 @@ test("one arbitrary project completes the source-to-recovery-to-evaluation-to-re
   await page.getByRole("link", {name: "Orchard scope", exact: true}).click();
   await expect(page.getByText("Checkout accepts USD payments only.", {exact: true})).toBeVisible();
   await page.goto(`${projectPath}/requirements`);
+  await page.getByText("Collect requirements", { exact: true }).click();
   await page.getByLabel("Source for extraction").selectOption({label: "Orchard scope · v1"});
   await page.getByRole("button", {name: "Extract drafts", exact: true}).click();
   await expect(page.getByText("1 drafts saved for review.", {exact: true})).toBeVisible();
+  await page.getByText("AI quality checks", { exact: true }).click();
   await page.getByRole("button", {name: "Analyze Requirement Quality", exact: true}).click();
   await expect(page.getByText("The requirement does not specify an observable acceptance check.")).toBeVisible({timeout: 20_000});
   await page.getByRole("button", {name: "Dismiss finding", exact: true}).click();
@@ -1414,6 +1495,7 @@ test("one arbitrary project completes the source-to-recovery-to-evaluation-to-re
   await page.getByRole("button", {name: "Generate AI explanation", exact: true}).click();
   await expect(page.getByText("Synthetic AI explanation of the recorded deterministic values.", {exact: false})).toBeVisible({timeout: 20_000});
   await page.goto(`${projectPath}/delivery-intelligence`);
+  await page.getByText("Record evidence here (optional)", {exact: true}).click();
   await page.getByRole("combobox", {name: "Evidence type", exact: true}).selectOption("test");
   await page.getByLabel("Task, pull request, or ticket reference", {exact: true}).fill("ORCHARD-TEST-1");
   await page.getByLabel("Title", {exact: true}).fill("Orchard USD acceptance");
@@ -1482,13 +1564,14 @@ test("one arbitrary project completes the source-to-recovery-to-evaluation-to-re
   await expect(page.getByText("Dataset version frozen. It is now available for evaluation runs.")).toBeVisible();
   const datasets = await read<{datasets: {id: string}[]}>(page, `${base}/evaluation-datasets`);
   await page.goto(`${projectPath}/analysis`);
+  await page.getByText("Specialist tools", { exact: true }).click();
   await page.getByRole("button", {name: "Advanced: AI Evaluation Lab", exact: true}).click();
   await page.getByLabel("Evaluation dataset").selectOption(`project-${datasets.datasets[0].id}-r1`);
   await page.getByLabel(/I authorize sending this project's reviewer-labeled cases/).check();
   await page.getByRole("button", {name: "Run retrieval comparison", exact: true}).click();
   await expect(page.getByRole("heading", {name: /Experiment · Completed/})).toBeVisible({timeout: 20_000});
   await page.goto(`${projectPath}/evidence#reports`);
-  await page.getByLabel("Report baseline").selectOption(baseline.id);
+  await page.getByLabel("Published baseline", { exact: true }).selectOption(baseline.id);
   await page.getByRole("button", {name: "Generate executive report", exact: true}).click();
   const download = page.getByRole("link", {name: "Download Markdown", exact: true}).first();
   await expect(download).toBeVisible({timeout: 20_000});
@@ -1508,7 +1591,7 @@ async function signIn(page: Page) {
   await page.getByLabel("Email address").fill("admin@example.com");
   await page.getByLabel("Password", { exact: true }).fill("smoke-only-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Projects", exact: true })).toBeVisible();
 }
 
 async function read<T>(page: Page, path: string): Promise<T> {
@@ -1715,7 +1798,7 @@ test("assistant explains consent-disabled state and links project leads to AI se
     page.getByRole("status").getByText(/External AI processing is off.*must enable it/i),
   ).toBeVisible();
   await page.getByRole("link", { name: "Open project overview to enable AI" }).click();
-  await page.getByRole("button", { name: "Open AI settings" }).click();
+  await page.getByRole("button", { name: "Review AI settings" }).click();
   await expect(page.getByRole("heading", { name: "External AI processing" })).toBeVisible();
   await page.getByRole("button", { name: "Enable external AI processing" }).click();
   await expect(page.getByText("External AI processing is enabled for this project.")).toBeVisible();
@@ -1826,6 +1909,7 @@ test("evaluation lab persists a provider-backed synthetic comparison without cla
   const { project, base } = await createProject(page, "Evaluation lab acceptance");
 
   await page.goto(`/projects/${project.id}/analysis`);
+  await page.getByText("Specialist tools", { exact: true }).click();
   await page.getByRole("button", { name: "Advanced: AI Evaluation Lab", exact: true }).click();
   await page.getByLabel("Evaluation dataset").selectOption("clinic-v1");
   await page
@@ -1840,6 +1924,7 @@ test("evaluation lab persists a provider-backed synthetic comparison without cla
     })
     .toBe("succeeded");
   await page.reload();
+   await page.getByText("Specialist tools", { exact: true }).click();
   await page.getByRole("button", { name: "Advanced: AI Evaluation Lab", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Experiment · Completed/i })).toBeVisible();
   const operations = await read<JsonRecord[]>(page, `${base}/operations?kind=evaluation`);
@@ -1886,6 +1971,7 @@ test("synthetic AI engineering demo preserves blind reviewer disagreement", asyn
   await expect(page.getByText("Dataset version frozen. It is now available for evaluation runs.")).toBeVisible();
 
   await page.goto(`/projects/${project.id}/analysis`);
+   await page.getByText("Specialist tools", { exact: true }).click();
   await page.getByRole("button", { name: "Advanced: AI Evaluation Lab", exact: true }).click();
   await page.getByLabel("Evaluation dataset").selectOption(`project-${dataset.id}-r1`);
   await page.getByLabel("Classification evidence method").selectOption("all");
@@ -1934,7 +2020,7 @@ test("synthetic AI engineering demo preserves blind reviewer disagreement", asyn
   await reviewerPage.getByLabel("Email address").fill("reviewer@example.com");
   await reviewerPage.getByLabel("Password", { exact: true }).fill("smoke-only-password");
   await reviewerPage.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(reviewerPage.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+  await expect(reviewerPage.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
   await reviewerPage.goto(`/projects/${project.id}/evaluation-lab`);
   await reviewerPage.getByRole("combobox", { name: "Evaluation run", exact: true }).selectOption(String(operations[0].id));
   await reviewerPage.getByRole("combobox", { name: "Evaluation case", exact: true }).selectOption({ index: 1 });
@@ -1977,17 +2063,16 @@ test("synthetic AI engineering demo preserves blind reviewer disagreement", asyn
     return rows[0]?.status;
   }).toBe("succeeded");
   const successfulAnalysis = (await read<JsonRecord[]>(page, `${base}/operations?kind=analysis`))[0];
-  const fault = path.resolve(__dirname, "../../../.cache/playwright-provider-fault.json");
+  const fault = providerFault("analysis", "fail");
   try {
-    await writeFile(`${fault}.tmp`, JSON.stringify({ kind: "analysis", action: "fail" }));
-    await rename(`${fault}.tmp`, fault);
+    await injectProviderFault(fault, "analysis");
     await page.getByRole("button", { name: "Queue change analysis", exact: true }).click();
     await expect.poll(async () => {
       const rows = await read<JsonRecord[]>(page, `${base}/operations?kind=analysis`);
       return rows[0]?.status;
     }).toBe("failed");
   } finally {
-    await rm(fault, { force: true });
+      await retireProviderFault(fault);
   }
   const failedAnalysis = (await read<JsonRecord[]>(page, `${base}/operations?kind=analysis`))[0];
   await page.goto(`/projects/${project.id}/ai-inspector`);

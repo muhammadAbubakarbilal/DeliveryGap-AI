@@ -1,6 +1,7 @@
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Request
@@ -11,34 +12,67 @@ from sqlalchemy.exc import IntegrityError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
-from app.analysis_routes import router as analysis_router
+# Ensure claim models are registered with SQLAlchemy metadata on startup.
+import app.claim_models  # noqa: F401
+from app.domains.analysis.analysis_routes import router as analysis_router
 from app.config import get_settings
-from app.delivery_intelligence_routes import router as delivery_intelligence_router
-from app.evaluation_annotation_routes import router as evaluation_annotation_router
-from app.evaluation_dataset_routes import router as evaluation_dataset_router
-from app.evaluation_routes import router as evaluation_router
-from app.evaluation_snapshot_routes import router as evaluation_snapshot_router
-from app.evidence_routes import router as evidence_router
-from app.github_routes import router as github_router
-from app.inspector_routes import router as inspector_router
-from app.integration_routes import router as integration_router
-from app.management_assistant_routes import router as management_assistant_router
-from app.management_workspace_routes import router as management_workspace_router
+from app.db.session import warm_pool
+from app.domains.delivery.delivery_intelligence_routes import (
+    router as delivery_intelligence_router,
+)
+from app.domains.evaluation.evaluation_annotation_routes import (
+    router as evaluation_annotation_router,
+)
+from app.domains.evaluation.evaluation_dataset_routes import router as evaluation_dataset_router
+from app.domains.evaluation.evaluation_routes import router as evaluation_router
+from app.domains.evaluation.evaluation_snapshot_routes import (
+    router as evaluation_snapshot_router,
+)
+from app.domains.integrations.github_routes import router as github_router
+from app.domains.integrations.integration_routes import router as integration_router
+from app.domains.notifications.notification_routes import router as notification_router
+from app.domains.recovery.recovery_routes import router as recovery_router
+from app.domains.requirements.requirement_quality_routes import (
+    router as requirement_quality_router,
+)
+from app.domains.requirements.requirement_routes import router as requirement_router
+from app.domains.risk.risk_routes import router as risk_router
+from app.domains.sources.source_routes import router as source_router
+from app.domains.workspace.management_workspace_routes import (
+    router as management_workspace_router,
+)
+from app.domains.workspace.workspace_routes import router as workspace_router
+from app.domains.evidence.evidence_routes import router as evidence_router
+from app.domains.inspector.inspector_routes import router as inspector_router
+from app.domains.management_assistant.management_assistant_routes import (
+    router as management_assistant_router,
+)
 from app.operation_routes import router as operation_router
-from app.planning_routes import router as planning_router
-from app.prompt_routes import router as prompt_router
-from app.recovery_routes import router as recovery_router
-from app.requirement_quality_routes import router as requirement_quality_router
-from app.requirement_routes import router as requirement_router
-from app.risk_routes import router as risk_router
+from app.domains.planning.planning_routes import router as planning_router
+from app.domains.delivery.promise_vs_reality_routes import (
+    router as promise_vs_reality_router,
+)
+from app.domains.prompts.prompt_routes import router as prompt_router
 from app.routes import router
-from app.scenario_routes import router as scenario_router
+from app.domains.scenarios.scenario_routes import router as scenario_router
 from app.security import DB
-from app.source_routes import router as source_router
-from app.workspace_routes import router as workspace_router
 
 logger = logging.getLogger("deliverygap")
-app = FastAPI(title="DeliveryGap AI", version="0.1.0")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    # Pre-populate the connection pool so the first requests don't pay cold-start
+    # TCP + TLS + Postgres handshake costs.  warm_pool() swallows its own errors.
+    # Skip in test mode: the test DB is SQLite in-memory and warm-up is irrelevant.
+    if get_settings().app_environment != "test":
+        import anyio
+
+        await anyio.to_thread.run_sync(warm_pool)
+    yield
+
+
+app = FastAPI(title="DeliveryGap AI", version="0.1.0", lifespan=lifespan)
 app.include_router(router)
 app.include_router(source_router)
 app.include_router(requirement_router)
@@ -59,8 +93,10 @@ app.include_router(integration_router)
 app.include_router(operation_router)
 app.include_router(management_assistant_router)
 app.include_router(management_workspace_router)
+app.include_router(notification_router)
 app.include_router(workspace_router)
 app.include_router(planning_router)
+app.include_router(promise_vs_reality_router)
 app.include_router(prompt_router)
 
 

@@ -20,3 +20,19 @@ Authentication uses the same FastAPI endpoints in every runtime. Application use
 Neon Auth endpoints, SDK, proxy, and identity-linking scripts have been removed. Neon PostgreSQL and the optional AI provider are independent of authentication and remain supported.
 
 The cross-project management assistant has an additional, explicit grant. A user must be both a workspace administrator (`is_admin`) and have their email listed in the API environment variable `PORTFOLIO_ADMIN_EMAILS`. The workspace-admin role alone does not grant portfolio-assistant access; ordinary project roles cannot grant it. See [the management assistant guide](management-assistant.md) for scope, consent, data-source, and limitation details.
+
+## Project roles and dashboard scope
+
+The application remains a single workspace. `is_admin` is the platform/super-admin flag; project memberships use only `lead`, `member`, and `reviewer`. Project ownership is a separate `owner_id` attribute, not another role. A project owner must still have project membership to delete or restore their project; workspace admins can administer all projects. The creator is normally made a project lead.
+
+| Existing role / attribute | View and work scope | Administrative boundary |
+| --- | --- | --- |
+| Workspace admin (`is_admin`) | All non-deleted projects and workspace user/access records | Can manage projects, owners, memberships, and external source assignments; deleted projects can be recovered. |
+| Project lead (`project_members.role = lead`) | Projects where the user is a member | Can manage project membership and lead-authorized delivery decisions; cannot grant workspace-admin rights or connect/reassign Jira and Drive sources. |
+| Project member (`role = member`) | Projects where the user is a member | Can perform contributor actions allowed by each project endpoint; cannot manage membership, ownership, or external source assignments. |
+| Project reviewer (`role = reviewer`) | Projects where the user is a member | Read-only except for explicitly authorized review/annotation workflows. |
+| Project owner (`projects.owner_id`) | The owned project, subject to current project membership | Ownership is a project attribute, not a role; it allows project deletion/recovery only while project access remains and does not confer workspace-wide administration. |
+
+`GET /workspace/overview` derives its project scope from current membership (or the explicit workspace-admin bypass), excludes soft-deleted projects, and returns assigned tasks only from that scope. Review queues are further limited to projects where the user is a lead. `GET /admin/dashboard` separately requires `is_admin` and reports workspace counts plus paginated recoverable projects; it never returns integration tokens or raw provider errors. The project list continues to show active, completed, and archived non-deleted projects. Integration connection and source assignment controls remain project-scoped and backend-restricted to workspace admins. AI diagnostic routes require workspace-admin or project-lead access; evaluation catalog access is limited to admins, leads, and reviewers.
+
+The global sidebar is role-specific and project navigation hides evaluation tools from ordinary members and AI diagnostics from reviewers. The admin overview currently reports API/database readiness and counts of failed project operations and integration errors. Worker, object-storage, and AI-provider health are not exposed by the existing monitoring endpoints; there is no global audit-log or integration-history screen, so those capabilities are not represented as available dashboard destinations. Portfolio AI remains separately allowlisted.

@@ -1,4 +1,4 @@
-import { ProjectNavigation } from "@/components/project-navigation";
+import { ProjectNavigation } from "@/features/projects/project-navigation";
 
 export default async function ProjectLayout({ children, params }: {
   children: React.ReactNode;

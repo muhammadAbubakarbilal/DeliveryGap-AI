@@ -6,7 +6,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
-from app.recovery_service import run_recommendation
+from app.domains.recovery.recovery_service import run_recommendation
 from test_grounded_analysis import authorized_baseline
 from test_operations import post
 

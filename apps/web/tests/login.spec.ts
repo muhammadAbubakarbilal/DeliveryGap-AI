@@ -44,6 +44,7 @@ test("signup approval, password reset, and disabling are controlled by super adm
   await expect(page.getByRole("alert").filter({ hasText: "Incorrect email or password" })).toContainText("Incorrect email or password");
   await signIn("admin@example.com", "smoke-only-password");
   await expect(page).toHaveURL(/\/projects$/);
+  await page.getByText("Administration", { exact: true }).click();
   await page.getByRole("link", { name: "People & access" }).click();
   const row = page.getByRole("row").filter({ hasText: email });
   await expect(row).toContainText("Awaiting approval");
@@ -63,6 +64,7 @@ test("signup approval, password reset, and disabling are controlled by super adm
   await expect(page).toHaveURL(/\/login$/);
   await signIn("admin@example.com", "smoke-only-password");
   await expect(page).toHaveURL(/\/projects$/);
+  await page.getByText("Administration", { exact: true }).click();
   await page.getByRole("link", { name: "People & access" }).click();
   await row.getByRole("button", { name: "Disable", exact: true }).click();
   await expect(row).toContainText("disabled");

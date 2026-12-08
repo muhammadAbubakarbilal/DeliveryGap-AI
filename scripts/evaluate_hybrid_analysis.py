@@ -12,7 +12,7 @@ def main() -> int:
     sys.path.insert(0, str(root / "apps" / "api"))
     from app.ai_gateway import GatewayUnavailable, get_ai_provider
     from app.config import get_settings
-    from app.evaluation import evaluate_fixture
+    from app.domains.evaluation.evaluation import evaluate_fixture
 
     default_fixture = root / "datasets" / "eval" / "shopflow-v1.json"
     parser = argparse.ArgumentParser()

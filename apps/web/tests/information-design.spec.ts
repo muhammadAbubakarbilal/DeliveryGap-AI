@@ -10,7 +10,7 @@ test("first-time guidance and project sections stay readable on mobile", async (
   await page.getByLabel("Email address").fill("reviewer@example.com");
   await page.getByLabel("Password", { exact: true }).fill("smoke-only-password");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Home", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Projects", exact: true })).toBeVisible();
   // A controlled empty overview verifies presentation, not backend workspace counts.
   await page.route("**/api/v1/workspace/overview", async route => {
     const response = await route.fetch();
@@ -20,7 +20,7 @@ test("first-time guidance and project sections stay readable on mobile", async (
   await page.goto("/dashboard");
   await expect(page.getByRole("heading", { name: "No projects assigned to you" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Decisions and follow-ups" })).toHaveCount(0);
-  await page.getByRole("link", { name: "View available projects" }).click();
+  await page.getByRole("link", { name: "View my projects" }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await page.getByLabel("Email address").fill("admin@example.com");
   await page.getByLabel("Password", { exact: true }).fill("smoke-only-password");
@@ -45,7 +45,7 @@ test("first-time guidance and project sections stay readable on mobile", async (
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.getByText("More project tools", { exact: true }).click();
   const nav = page.getByRole("navigation", { name: "Project workflow", exact: true });
-  await expect(nav.getByText("AI and evaluation tools", { exact: true })).toBeVisible();
+  await expect(nav.getByText("AI & diagnostics", { exact: true })).toBeVisible();
   await nav.getByRole("link", { name: "Agreed scope", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/requirements$/);

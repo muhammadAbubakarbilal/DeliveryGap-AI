@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param()
+param(
+    [switch]$NoWorker,
+    [string]$WorkerProjectId
+)
 
 $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -7,6 +10,16 @@ $python = Join-Path $root ".venv\Scripts\python.exe"
 $node = (Get-Command node.exe -ErrorAction Stop).Source
 $stateDirectory = Join-Path $root ".cache\deliverygap-local"
 $statePath = Join-Path $root ".cache\local-services.json"
+
+if ($NoWorker -and -not [string]::IsNullOrWhiteSpace($WorkerProjectId)) {
+    throw "Choose either -NoWorker or -WorkerProjectId, not both."
+}
+if (-not $NoWorker -and [string]::IsNullOrWhiteSpace($WorkerProjectId)) {
+    throw "Choose -NoWorker to create/open a project first, or provide -WorkerProjectId to run a scoped worker."
+}
+if (-not $NoWorker -and $WorkerProjectId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') {
+    throw "WorkerProjectId must be a project UUID."
+}
 
 if (-not (Test-Path (Join-Path $root ".env.local"))) {
     throw "Create the ignored .env.local file and configure the Neon database first. See README.md."
@@ -118,10 +131,37 @@ try {
     $api = Start-LocalProcess "api" $python @("-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000") (Join-Path $root "apps\api")
     Wait-ForHttp "http://127.0.0.1:8000/api/v1/health/ready" 90 $api.id "API"
 
-    $worker = Start-LocalProcess "worker" $python @("-m", "scripts.local_worker") $root
-    Start-Sleep -Seconds 2
-    if (-not (Get-Process -Id $worker.id -ErrorAction SilentlyContinue)) {
-        throw "Local database-polling worker exited. Logs are in $stateDirectory."
+    if (-not $NoWorker) {
+        $projectScopeProbe = @'
+import sys
+from app.db.session import SessionLocal
+from app.models import Project
+
+with SessionLocal() as db:
+    project = db.get(Project, sys.argv[1])
+    if project is None or project.status != "active" or project.deleted_at is not None:
+        raise SystemExit(2)
+'@
+        $null = $projectScopeProbe | & $python - $WorkerProjectId 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            throw "WorkerProjectId must identify an existing active project in the configured database."
+        }
+
+        $previousWorkerProjectId = $env:LOCAL_WORKER_PROJECT_ID
+        try {
+            $env:LOCAL_WORKER_PROJECT_ID = $WorkerProjectId
+            $worker = Start-LocalProcess "worker" $python @("-m", "scripts.local_worker") $root
+        } finally {
+            if ($null -eq $previousWorkerProjectId) {
+                Remove-Item Env:\LOCAL_WORKER_PROJECT_ID -ErrorAction SilentlyContinue
+            } else {
+                $env:LOCAL_WORKER_PROJECT_ID = $previousWorkerProjectId
+            }
+        }
+        Start-Sleep -Seconds 2
+        if (-not (Get-Process -Id $worker.id -ErrorAction SilentlyContinue)) {
+            throw "Project-scoped local database-polling worker exited. Logs are in $stateDirectory."
+        }
     }
 
     $web = Start-LocalProcess "web" $node @("node_modules/next/dist/bin/next", "dev", "--hostname", "127.0.0.1", "--port", "3000") (Join-Path $root "apps\web")
@@ -139,7 +179,11 @@ try {
     Write-Output "API readiness: http://127.0.0.1:8000/api/v1/health/ready"
     Write-Output "Database migration: $currentRevision (repository head)"
     Write-Output "Source storage: $storage"
-    Write-Output "Background jobs: local database-polling worker (Redis is not required)"
+    if ($NoWorker) {
+        Write-Output "Background jobs: worker not started; create/open the demo project, stop services, then restart with -WorkerProjectId <project-id>."
+    } else {
+        Write-Output "Background jobs: local database-polling worker scoped to the requested project (Redis is not required)"
+    }
     Write-Output "Logs: $stateDirectory"
     Write-Output "Stop these services with: .\scripts\stop-local.ps1"
 } catch {

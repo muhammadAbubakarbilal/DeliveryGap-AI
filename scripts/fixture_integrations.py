@@ -8,9 +8,10 @@ from cryptography.fernet import Fernet
 def install(storage):
     if os.environ.get("APP_ENV") != "test" or os.environ.get("AI_PROVIDER") != "demo_fixture":
         raise RuntimeError("Synthetic integration adapters require the isolated browser harness")
-    from app import integration_jobs, integration_oauth, integration_service
     from app.config import get_settings
-    from app.integration_providers import DriveClient, JiraClient
+    from app.domains.integrations import integration_oauth, integration_service
+    from app.domains.integrations.integration_providers import DriveClient, JiraClient
+    from app.jobs import integration_jobs
 
     settings = get_settings()
     settings.integration_encryption_key = Fernet.generate_key().decode()

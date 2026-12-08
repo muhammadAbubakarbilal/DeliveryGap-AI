@@ -7,7 +7,8 @@ test("agency dashboard, clients, delivery plan and task edits persist", async ({
   await page.getByLabel("Password", {exact:true}).fill("smoke-only-password");
   await page.getByRole("button", {name:"Sign in", exact:true}).click();
   await page.getByRole("link", {name:"Home", exact:true}).click();
-  await expect(page.getByRole("heading", {name:"Home", exact:true})).toBeVisible();
+  await expect(page.getByRole("heading", {name:"Platform overview", exact:true})).toBeVisible();
+  await page.getByText("Administration", { exact: true }).click();
   await page.getByRole("link", {name:"Clients", exact:true}).click();
   await page.getByRole("button", {name:"New client", exact:true}).click();
   await page.getByLabel("Client name", {exact:true}).fill("Synthetic browser client");
@@ -18,8 +19,11 @@ test("agency dashboard, clients, delivery plan and task edits persist", async ({
   await expect(page.getByRole("heading", {name:"Synthetic browser client", exact:true})).toBeVisible();
   await page.getByRole("link", {name:"Projects", exact:true}).click();
   await page.getByRole("link").filter({has:page.getByRole("heading", {name:"ShopFlow Checkout", exact:true})}).click();
-  await page.getByText("More project tools", {exact:true}).click();
-  await page.getByRole("link", {name:"Tasks and milestones", exact:true}).click();
+  const projectTools = page.locator("details.project-navigation-menu");
+  if (!(await projectTools.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await page.getByText("More project tools", {exact:true}).click();
+  }
+  await page.getByRole("link", {name:"Tasks & milestones", exact:true}).click();
   await page.getByRole("combobox", {name:"Client", exact:true}).selectOption({label:"Synthetic browser client"});
   await page.getByLabel("Start date", {exact:true}).fill("2026-10-01");
   await page.getByLabel("Target date", {exact:true}).fill("2026-12-01");
@@ -53,15 +57,19 @@ test("agency dashboard, clients, delivery plan and task edits persist", async ({
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   await page.getByRole("link", {name:"Projects", exact:true}).click();
   await page.getByRole("link").filter({has:page.getByRole("heading", {name:"ShopFlow Checkout", exact:true})}).click();
-  await page.getByText("More project tools", {exact:true}).click();
-  await page.getByRole("link", {name:"Scenario planning", exact:true}).click();
+  if (!(await projectTools.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await page.getByText("More project tools", {exact:true}).click();
+  }
+  await page.getByRole("link", {name:"Scenarios", exact:true}).click();
   await page.getByLabel("Scenario change (days)", {exact:true}).fill("2");
   await page.getByRole("button", {name:"Run scenario", exact:true}).click();
   await expect(page.getByRole("heading", {name:"7 days projected scenario duration"})).toBeVisible();
   await page.reload();
   await expect(page.getByRole("heading", {name:"7 days projected scenario duration"})).toBeVisible();
-  await page.getByText("More project tools", {exact:true}).click();
-  await page.getByRole("link", {name:"GitHub evidence", exact:true}).click();
+  if (!(await projectTools.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await page.getByText("More project tools", {exact:true}).click();
+  }
+  await page.getByRole("link", {name:"GitHub", exact:true}).click();
   await page.getByLabel("Owner", {exact:true}).fill("synthetic");
   await page.getByLabel("Repository", {exact:true}).fill("shopflow");
   await page.getByLabel("Personal access token", {exact:true}).fill("mock-only-not-a-real-token");
@@ -70,7 +78,9 @@ test("agency dashboard, clients, delivery plan and task edits persist", async ({
   await page.reload();
   await expect(page.getByLabel("Repository", {exact:true})).toHaveValue("shopflow");
   await expect(page.getByLabel("Personal access token", {exact:true})).toHaveValue("");
-  await page.getByText("More project tools", {exact:true}).click();
+  if (!(await projectTools.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await page.getByText("More project tools", {exact:true}).click();
+  }
   await page.getByRole("link", {name:"Evaluation Lab", exact:true}).click();
   await expect(page.getByRole("heading", {name:"Human evaluation review"})).toBeVisible({timeout: 20_000});
   await expect(page.getByText(/No evaluation runs yet\./)).toBeVisible();

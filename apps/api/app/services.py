@@ -1,9 +1,10 @@
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.models import Member, Project, User
 from app.schemas import ProjectOut
+from app.security import Principal, audit
 
 
 def project_output(
@@ -28,6 +29,33 @@ def project_output(
         role=role,
         member_count=member_count,
     )
+
+
+def read_project(db: Session, auth: Principal, project_id: str) -> ProjectOut:
+    member_counts = (
+        select(Member.project_id, func.count().label("member_count"))
+        .where(Member.project_id == project_id)
+        .group_by(Member.project_id)
+        .subquery()
+    )
+    row = db.execute(
+        select(Project, Member.role, func.coalesce(member_counts.c.member_count, 0))
+        .outerjoin(
+            Member,
+            and_(Member.project_id == Project.id, Member.user_id == auth.user.id),
+        )
+        .outerjoin(member_counts, member_counts.c.project_id == Project.id)
+        .where(Project.id == project_id, Project.deleted_at.is_(None))
+    ).one_or_none()
+    if row is None:
+        raise HTTPException(404, "Project not found")
+    project, role, member_count = row
+    if role is None and not auth.user.is_admin:
+        raise HTTPException(404, "Project not found")
+    if role is None:
+        audit(db, auth.user, "admin.project_access", project_id, project_id)
+        db.commit()
+    return project_output(db, project, role or "admin", int(member_count))
 
 
 def lock_project(db: Session, project_id: str) -> Project:

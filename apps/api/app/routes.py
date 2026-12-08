@@ -1,14 +1,15 @@
 import secrets
 from datetime import UTC, datetime, timedelta
-from typing import Annotated
+from typing import Annotated, cast
 
 from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Query, Request, Response
 from sqlalchemy import and_, func, select, update
+from sqlalchemy.orm import Session
 
 from app.commands import lock_write
 from app.config import get_settings
 from app.models import LoginSession, LoginThrottle, Member, Project, User
-from app.project_creation import create_project as create_project_command
+from app.domains.projects.project_creation import create_project as create_project_command
 from app.schemas import (
     ExternalAIConsentUpdate,
     LoginInput,
@@ -24,6 +25,7 @@ from app.schemas import (
     ProjectOwnerUpdate,
     ProjectPage,
     ProjectUpdate,
+    Role,
     SessionOut,
     UserCreate,
     UserOut,
@@ -43,9 +45,26 @@ from app.security import (
     token_hash,
     verify_password,
 )
-from app.services import lock_project, project_output, protect_last_lead
+from app.services import lock_project, project_output, protect_last_lead, read_project
 
 router = APIRouter(prefix="/api/v1")
+
+
+def session_output(db: Session, user: User, csrf_token: str) -> SessionOut:
+    roles: list[Role] = []
+    for role in db.scalars(
+        select(Member.role).where(Member.user_id == user.id).distinct().order_by(Member.role)
+    ):
+        if role == "lead" or role == "member" or role == "reviewer":
+            roles.append(cast(Role, role))
+        else:
+            raise RuntimeError("Unexpected project membership role in database")
+    return SessionOut(
+        user=UserOut.model_validate(user),
+        csrf_token=csrf_token,
+        portfolio_assistant_access=has_portfolio_assistant_access(user),
+        project_roles=roles,
+    )
 
 
 @router.post("/auth/login", response_model=SessionOut)
@@ -113,20 +132,12 @@ def login(body: LoginInput, request: Request, response: Response, db: DB) -> Ses
         path="/",
         max_age=settings.session_hours * 3600,
     )
-    return SessionOut(
-        user=UserOut.model_validate(user),
-        csrf_token=csrf,
-        portfolio_assistant_access=has_portfolio_assistant_access(user),
-    )
+    return session_output(db, user, csrf)
 
 
 @router.get("/auth/me", response_model=SessionOut)
-def me(auth: Auth) -> SessionOut:
-    return SessionOut(
-        user=UserOut.model_validate(auth.user),
-        csrf_token=auth.session.csrf_token,
-        portfolio_assistant_access=has_portfolio_assistant_access(auth.user),
-    )
+def me(auth: Auth, db: DB) -> SessionOut:
+    return session_output(db, auth.user, auth.session.csrf_token)
 
 
 @router.post("/auth/signup", status_code=202)
@@ -327,8 +338,7 @@ def create_project(
 
 @router.get("/projects/{project_id}", response_model=ProjectOut)
 def get_project(project_id: str, auth: Auth, db: DB) -> ProjectOut:
-    project, role = project_access(db, auth, project_id)
-    return project_output(db, project, role)
+    return read_project(db, auth, project_id)
 
 
 @router.delete("/projects/{project_id}", status_code=204)
@@ -370,13 +380,18 @@ def restore_project(project_id: str, auth: Auth, db: DB) -> ProjectOut:
         raise HTTPException(404, "Project not found")
     if not auth.user.is_admin and project.owner_id != auth.user.id:
         raise HTTPException(403, "Workspace administrator or project owner required")
+    member = db.get(Member, (project_id, auth.user.id))
+    role = member.role if member else "admin"
+    if not auth.user.is_admin and member is None:
+        raise HTTPException(404, "Project not found")
     project = lock_project(db, project_id)
     project.deleted_at = None
     project.status = "active"
     project.revision += 1
     audit(db, auth.user, "project.restored", project_id, project_id)
     db.commit()
-    _, role = project_access(db, auth, project_id)
+    if auth.user.is_admin:
+        _, role = project_access(db, auth, project_id)
     return project_output(db, project, role)
 
 

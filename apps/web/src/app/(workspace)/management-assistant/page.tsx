@@ -1,4 +1,4 @@
-import { ManagementAssistant } from "@/components/management-assistant";
+import { ManagementAssistant } from "@/features/management/management-assistant";
 import { requireSession } from "@/lib/server-api";
 
 export default async function ManagementAssistantPage() {

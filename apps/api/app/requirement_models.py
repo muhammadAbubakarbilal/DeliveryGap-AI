@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.db import Base
+from app.db.session import Base
 from app.models import new_id, now
 
 
@@ -160,6 +160,7 @@ class BaselineItem(Base):
     requirement_version_id: Mapped[str] = mapped_column(String(36), primary_key=True)
     requirement_code: Mapped[str] = mapped_column(String(32))
     __table_args__ = (
+        Index("ix_baseline_items_baseline_id", "baseline_id"),
         ForeignKeyConstraint(
             ["project_id", "baseline_id"], ["baselines.project_id", "baselines.id"]
         ),

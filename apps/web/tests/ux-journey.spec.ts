@@ -54,6 +54,10 @@ test("a project manager completes the ShopFlow review from source to report", as
   await expect(page.locator("#baselines")).toContainText("USD-only checkout");
   await capture("06-published-agreement");
   await workflow.getByRole("link", { name: "Change reviews", exact: true }).click();
+  const proposalDisclosure = page.locator("#create-change-review");
+  if (!(await proposalDisclosure.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await page.getByText("Create or record a change proposal", { exact: true }).click();
+  }
   await page.getByLabel("Proposal baseline").selectOption({ label: "B1" });
   await page.getByLabel("Requested change", { exact: true }).fill("Add EUR and GBP checkout.");
   await page.getByLabel("Proposed classification").selectOption("CONFLICT");
@@ -61,15 +65,27 @@ test("a project manager completes the ShopFlow review from source to report", as
   await page.getByLabel("Reasoning for this proposal").fill("Adding EUR and GBP conflicts with the explicit USD-only agreement; discuss a new agreement before committing.");
   await capture("07-compare-request");
   await page.getByRole("button", { name: "Save manual proposal", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Decisions needing review" })).toBeVisible();
+  await expect(page.getByText("What was requested", { exact: true })).toBeVisible();
+  await expect(page.getByText("Agreed requirement affected", { exact: true })).toBeVisible();
+  await expect(page.locator("article").filter({ hasText: "REQ-001 · USD-only checkout" })).toContainText("REQ-001 · USD-only checkout");
+  await expect(page.getByText("Original source excerpt", { exact: true })).toBeVisible();
+  await expect(page.getByText(/direct source link is unavailable/)).toBeVisible();
   await page.getByRole("button", { name: "Confirm proposal", exact: true }).click();
   await expect(page.getByText("Review: confirmed", { exact: true })).toBeVisible();
+  await expect(page.getByText(/No pending decisions/)).toBeVisible();
   await capture("08-reviewed-finding");
   await workflow.getByRole("link", { name: "Delivery", exact: true }).click();
+  await page.locator("details.delivery-tool-disclosure > summary").filter({ hasText: "Record delivery evidence" }).click();
   await page.getByRole("combobox", { name: "Kind", exact: true }).selectOption("test");
   await page.getByLabel("External identifier").fill("TEST-USD-UX");
   await page.getByLabel("Title", { exact: true }).fill("USD checkout verification");
   await page.getByLabel("Status or test result").fill("pass");
   await page.getByRole("button", { name: "Save artifact", exact: true }).click();
+  const evidenceLibrary = page.locator("details.delivery-tool-disclosure").filter({ hasText: "Saved evidence library" });
+  if (!(await evidenceLibrary.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await evidenceLibrary.locator(":scope > summary").click();
+  }
   await expect(page.getByText("TEST-USD-UX · USD checkout verification · pass", { exact: true })).toBeVisible();
   await page.getByLabel("Published baseline", { exact: true }).selectOption({ label: "B1" });
   await page.getByLabel("Artifact on current page").selectOption({ label: "TEST-USD-UX · USD checkout verification" });
@@ -79,9 +95,9 @@ test("a project manager completes the ShopFlow review from source to report", as
   await capture("09-linked-evidence");
   // A direct report visit must work without first scrolling back to Traceability.
   await page.goto(`${projectUrl}/evidence#reports`);
-  await page.getByLabel("Report baseline", { exact: true }).selectOption({ label: "B1" });
-  await expect(page.getByLabel("Published baseline", { exact: true })).toHaveValue(await page.getByLabel("Report baseline", { exact: true }).inputValue());
-  await page.getByLabel("Report baseline", { exact: true }).selectOption({ label: "B1" });
+  const baseline = page.getByLabel("Published baseline", { exact: true });
+  await expect(baseline).toHaveCount(1);
+  await baseline.selectOption({ label: "B1" });
   await expect(page.locator("#traceability")).toContainText("USD checkout verification · accepted");
   await page.getByRole("button", { name: "Generate executive report", exact: true }).click();
   const download = page.getByRole("link", { name: "Download Markdown", exact: true }).first();
@@ -89,7 +105,9 @@ test("a project manager completes the ShopFlow review from source to report", as
   const response = await page.request.get((await download.getAttribute("href"))!);
   expect(response.status()).toBe(200);
   expect(await response.text()).toContain("USD checkout verification");
-  await page.getByRole("button", { name: "Preview snapshot" }).click();
+  await page.locator("details.delivery-tool-disclosure").filter({ hasText: "Import and report activity" }).locator("summary").click();
+  await expect(page.getByRole("button", { name: "Preview revision 1", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Preview revision 1", exact: true }).click();
   await expect(page.getByText("Frozen report preview", { exact: true })).toBeVisible();
   await capture("10-saved-report");
   await page.goto(projectUrl);
@@ -98,19 +116,19 @@ test("a project manager completes the ShopFlow review from source to report", as
   await expect(health).toContainText("1 of 1 confirmed");
   expect(hydrationErrors).toEqual([]);
   await expect(page.getByRole("heading", { name: "Your latest review snapshot is ready" })).toBeVisible();
-  await page.getByText("View all project tools", { exact: true }).click();
-  await expect(page.locator(".workflow-card-grid > li")).toHaveCount(9);
+  await page.getByText("View the full project checklist", { exact: true }).click();
+  await expect(page.locator(".project-checklist .setup-milestones > li")).toHaveCount(5);
   await capture("11-project-workspace");
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await expect(page.locator(".workflow-card-grid")).toHaveCSS("grid-template-columns", /^(\d+(\.\d+)?px)$/);
   await capture("11-mobile-workspace");
   await page.getByText("More project tools", { exact: true }).click();
   await workflow.getByRole("link", { name: "Reports", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/#reports$/);
-  await expect(page.getByLabel("Report baseline", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Published baseline", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Report baseline", { exact: true })).toHaveCount(0);
   const continuation = page.getByRole("navigation", { name: "Continue project workflow" });
   await expect(continuation.getByRole("link", { name: "Back to delivery evidence" })).toBeVisible();
   await expect(continuation.getByRole("link", { name: "Next: reports", exact: false })).toHaveCount(0);

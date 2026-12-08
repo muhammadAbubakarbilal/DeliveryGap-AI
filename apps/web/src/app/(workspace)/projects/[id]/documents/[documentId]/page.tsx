@@ -1,4 +1,4 @@
-import { SourceWorkspace } from "@/components/source-workspace";
+import { SourceWorkspace } from "@/features/sources/source-workspace";
 
 export default async function Document({ params, searchParams }: {
   params: Promise<{ id: string; documentId: string }>;

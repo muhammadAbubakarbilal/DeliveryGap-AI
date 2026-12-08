@@ -13,11 +13,11 @@
 | File | Fix |
 |------|-----|
 | `apps/web/tests/scope.spec.ts` | Replaced `page.getByRole('alert')` (matched Next.js route announcer + real alert) with `page.locator('.alert').first()` — strict-mode locator was ambiguous |
-| `apps/api/app/executive_report.py` | Added `cast` + `Any` imports; introduced `_rows()` helper to type-safely iterate `dict[str, object]` payload lists; fixed duplicate `from typing import Any` import; fixed two lines >100 chars |
+| `apps/api/app/domains/reporting/executive_report.py` | Added `cast` + `Any` imports; introduced `_rows()` helper to type-safely iterate `dict[str, object]` payload lists; fixed duplicate `from typing import Any` import; fixed two lines >100 chars |
 | `apps/api/app/operation_routes.py` | Added `cast` import; used `cast(int, ...)` on `payload.get("baseline_number")` to satisfy mypy strict union resolution |
 | `apps/api/app/workflow_explanations.py` | Replaced direct `target.ai_impact_operation_id` / `target.ai_operation_id` access (union-attr error) with `getattr(target, ...)` |
-| `apps/api/app/report_service.py` | Guarded `db.get(DeliveryIntelligenceRun, run_id).provider` against `None` return |
-| `apps/api/app/source_storage.py` | Removed stale `# type: ignore[import-untyped]` on boto3 (boto3 now ships inline types) |
+| `apps/api/app/domains/reporting/report_service.py` | Guarded `db.get(DeliveryIntelligenceRun, run_id).provider` against `None` return |
+| `apps/api/app/domains/sources/source_storage.py` | Removed stale `# type: ignore[import-untyped]` on boto3 (boto3 now ships inline types) |
 | `apps/api/app/storage_admin.py` | Same — removed stale ignore on botocore |
 | `apps/api/app/main.py` | Ruff auto-fixed import sort order |
 

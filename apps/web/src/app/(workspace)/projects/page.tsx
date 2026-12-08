@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, FolderKanban, Plus, Search, Users, X } from "lucide-react";
 import { api, message, type ProjectPage } from "@/lib/api";
-import { useSession } from "@/components/shell";
+import { useSession } from "@/components/layout/shell";
 
 export default function Projects() {
   const session = useSession();

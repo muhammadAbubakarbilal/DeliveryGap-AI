@@ -15,10 +15,10 @@ DeliveryGap AI is already a functional single-project evidence workflow with a c
 ### What is already working?
 
 - Project lifecycle and membership model in [apps/api/app/routes.py](../apps/api/app/routes.py), [apps/api/app/models.py](../apps/api/app/models.py), and [apps/web/src/app/(workspace)/projects/page.tsx](../apps/web/src/app/(workspace)/projects/page.tsx)
-- Source ingestion, versioning, parsing jobs, and immutable storage flow in [apps/api/app/source_service.py](../apps/api/app/source_service.py), [apps/api/app/source_models.py](../apps/api/app/source_models.py), and [apps/web/src/components/source-workspace.tsx](../apps/web/src/components/source-workspace.tsx)
-- Requirement authoring, review, and baseline publication in [apps/api/app/requirement_service.py](../apps/api/app/requirement_service.py), [apps/api/app/requirement_models.py](../apps/api/app/requirement_models.py), and [apps/web/src/components/requirements-workspace.tsx](../apps/web/src/components/requirements-workspace.tsx)
-- Asynchronous grounded analysis with BM25 + vector retrieval and citation validation in [apps/api/app/grounded_analysis.py](../apps/api/app/grounded_analysis.py) and [apps/api/app/analysis_service.py](../apps/api/app/analysis_service.py)
-- Evidence and traceability model plus report/export path in [apps/api/app/evidence_models.py](../apps/api/app/evidence_models.py), [apps/api/app/evidence_service.py](../apps/api/app/evidence_service.py), and [apps/web/src/components/evidence-workspace.tsx](../apps/web/src/components/evidence-workspace.tsx)
+- Source ingestion, versioning, parsing jobs, and immutable storage flow in [apps/api/app/domains/sources/source_service.py](../apps/api/app/domains/sources/source_service.py), [apps/api/app/domains/sources/source_models.py](../apps/api/app/domains/sources/source_models.py), and [apps/web/src/components/source-workspace.tsx](../apps/web/src/components/source-workspace.tsx)
+- Requirement authoring, review, and baseline publication in [apps/api/app/domains/requirements/requirement_service.py](../apps/api/app/domains/requirements/requirement_service.py), [apps/api/app/requirement_models.py](../apps/api/app/requirement_models.py), and [apps/web/src/components/requirements-workspace.tsx](../apps/web/src/components/requirements-workspace.tsx)
+- Asynchronous grounded analysis with BM25 + vector retrieval and citation validation in [apps/api/app/grounded_analysis.py](../apps/api/app/grounded_analysis.py) and [apps/api/app/domains/analysis/analysis_service.py](../apps/api/app/domains/analysis/analysis_service.py)
+- Evidence and traceability model plus report/export path in [apps/api/app/evidence_models.py](../apps/api/app/evidence_models.py), [apps/api/app/domains/evidence/evidence_service.py](../apps/api/app/domains/evidence/evidence_service.py), and [apps/web/src/components/evidence-workspace.tsx](../apps/web/src/components/evidence-workspace.tsx)
 - Local demo bootstrap and evaluation fixtures in [README.md](../README.md), [docs/evaluation.md](./evaluation.md), and [datasets/eval/shopflow-v1.json](../datasets/eval/shopflow-v1.json)
 
 ### What is broken or incomplete?
@@ -33,7 +33,7 @@ DeliveryGap AI is already a functional single-project evidence workflow with a c
 - Project-scoped access model and role checks in [apps/api/app/security.py](../apps/api/app/security.py)
 - Immutable requirement/baseline semantics and revision-safe model patterns in [apps/api/app/requirement_models.py](../apps/api/app/requirement_models.py)
 - Evidence-first AI stance: findings are proposals, not auto-approvals, and missing evidence remains a labeled gap rather than a false answer
-- Durable queue and operation patterns in [apps/api/app/operation_models.py](../apps/api/app/operation_models.py) and [apps/api/app/operation_jobs.py](../apps/api/app/operation_jobs.py)
+- Durable queue and operation patterns in [apps/api/app/operation_models.py](../apps/api/app/operation_models.py) and [apps/api/app/jobs/operation_jobs.py](../apps/api/app/jobs/operation_jobs.py)
 - The project workflow UX that walks from source document to evidence-backed report, especially [apps/web/src/app/(workspace)/projects/[id]/page.tsx](../apps/web/src/app/(workspace)/projects/[id]/page.tsx)
 
 ### What should be improved first?
@@ -130,9 +130,9 @@ This audit distinguishes between visible workflow implementation and proof of pr
 - [DeliveryGap_AI_Complete_PRD.md](../DeliveryGap_AI_Complete_PRD.md)
 - [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md)
 - [apps/api/app/grounded_analysis.py](../apps/api/app/grounded_analysis.py)
-- [apps/api/app/source_service.py](../apps/api/app/source_service.py)
-- [apps/api/app/requirement_service.py](../apps/api/app/requirement_service.py)
-- [apps/api/app/evidence_service.py](../apps/api/app/evidence_service.py)
+- [apps/api/app/domains/sources/source_service.py](../apps/api/app/domains/sources/source_service.py)
+- [apps/api/app/domains/requirements/requirement_service.py](../apps/api/app/domains/requirements/requirement_service.py)
+- [apps/api/app/domains/evidence/evidence_service.py](../apps/api/app/domains/evidence/evidence_service.py)
 - [apps/api/app/routes.py](../apps/api/app/routes.py)
 - [apps/web/src/app/(workspace)/projects/[id]/page.tsx](../apps/web/src/app/(workspace)/projects/[id]/page.tsx)
 - [apps/web/src/components/source-workspace.tsx](../apps/web/src/components/source-workspace.tsx)

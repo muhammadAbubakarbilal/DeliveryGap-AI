@@ -23,7 +23,7 @@ def test_github_configure_sync_and_token_is_not_exposed(client, login, database,
     assert configured.json()["token_last4"] == "oken"
 
     monkeypatch.setattr(
-        "app.github_service.httpx.get",
+        "app.domains.integrations.github_service.httpx.get",
         lambda url, **kwargs: FakeResponse(
             [
                 {

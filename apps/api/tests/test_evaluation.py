@@ -5,7 +5,11 @@ from pathlib import Path
 
 import pytest
 from app.ai_gateway import GatewayUnavailable
-from app.evaluation import _classification_metrics, _retrieval_metrics, evaluate_fixture
+from app.domains.evaluation.evaluation import (
+    _classification_metrics,
+    _retrieval_metrics,
+    evaluate_fixture,
+)
 
 FIXTURE = Path(__file__).resolve().parents[3] / "datasets" / "eval" / "shopflow-v1.json"
 
@@ -427,3 +431,67 @@ def test_all_method_classification_stops_after_provider_quota_failure():
         row["classification_results"]["semantic"]["status"] == "not_attempted_provider_blocked"
         for row in report["cases"]
     )
+
+
+def test_optional_faithfulness_measurement_is_attached_to_evaluation_report():
+    fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    fixture["cases"] = fixture["cases"][:1]
+
+    def structured_provider(prompt, schema):
+        if "claim extraction" in prompt.lower():
+            return json.dumps(
+                {
+                    "claims": [
+                        {
+                            "text": "Synthetic test prediction.",
+                            "span_start": 0,
+                            "span_end": 26,
+                        }
+                    ]
+                }
+            )
+        properties = schema.get("properties", {})
+        if isinstance(properties, dict) and "verdict" in properties:
+            return json.dumps(
+                {
+                    "verdict": "supported",
+                    "explanation": "The retrieved evidence supports the claim.",
+                }
+            )
+        return json.dumps({})
+
+    report = evaluate_fixture(
+        None,
+        fake_embeddings,
+        fake_completion,
+        "synthetic-test-embedding",
+        "synthetic-test-completion",
+        fixture_data=fixture,
+        structured_provider=structured_provider,
+    )
+
+    assert report["faithfulness"]["assessment_note"]
+    assert report["faithfulness"]["cases_scored"] == 1
+    assert report["faithfulness"]["per_case"][0]["verification_status"] == "completed"
+
+
+def test_optional_faithfulness_measurement_handles_invalid_provider_output():
+    fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    fixture["cases"] = fixture["cases"][:1]
+
+    def invalid_structured_provider(_prompt, _schema):
+        return "not valid json"
+
+    report = evaluate_fixture(
+        None,
+        fake_embeddings,
+        fake_completion,
+        "synthetic-test-embedding",
+        "synthetic-test-completion",
+        fixture_data=fixture,
+        structured_provider=invalid_structured_provider,
+    )
+
+    assert report["faithfulness"]["assessment_note"]
+    assert report["faithfulness"]["cases_scored"] == 1
+    assert report["faithfulness"]["per_case"][0]["verification_status"] == "no_claims_found"

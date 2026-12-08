@@ -23,7 +23,7 @@ test("capture redesigned projects, home, and project overview", async ({ page, b
   await page.setViewportSize({ width: 1440, height: 900 });
 
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Platform overview", exact: true })).toBeVisible();
   await page.screenshot({ path: path.join(captures, "home-desktop.png"), fullPage: true });
 
   await page.goto("/projects");

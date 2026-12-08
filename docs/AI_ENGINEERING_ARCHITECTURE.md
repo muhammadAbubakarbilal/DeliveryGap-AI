@@ -6,7 +6,7 @@ FastAPI is the domain and AI execution layer. Next.js is a UI and reverse-proxy 
 
 ## Implemented paths
 
-- Document parsing and source spans: `apps/api/app/source_parsers.py`, `source_service.py`, `extraction.py`.
+- Document parsing and source spans: `apps/api/app/domains/sources/source_parsers.py`, `source_service.py`, `extraction.py`.
 - Approved-baseline retrieval and grounded change analysis: `grounded_analysis.py`, `analysis_models.py`, `analysis_routes.py`.
 - Provider abstraction and observations: `ai_gateway.py`.
 - Evaluation: `evaluation.py`, `evaluation_service.py`, `evaluation_routes.py`, `evaluation_dataset_*`.

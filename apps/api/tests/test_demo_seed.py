@@ -1,9 +1,63 @@
+import asyncio
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
-from app.source_parsers import parse_original
+from app.domains.sources.source_parsers import parse_original
 
 from scripts import seed_supervisor_demo as demo
+
+
+def test_production_startup_does_not_run_demo_seed(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.main as main
+    import app.seed as seed
+
+    calls: list[str] = []
+
+    monkeypatch.setattr(
+        main,
+        "get_settings",
+        lambda: SimpleNamespace(app_environment="production"),
+    )
+    monkeypatch.setattr(main, "warm_pool", lambda: calls.append("warm_pool"))
+    monkeypatch.setattr(seed, "main", lambda: calls.append("seed"))
+
+    async def run_lifespan() -> None:
+        async with main.lifespan(main.app):
+            return
+
+    asyncio.run(run_lifespan())
+
+    assert calls == ["warm_pool"]
+
+
+def test_fastapi_lifespan_does_not_call_seed(monkeypatch: pytest.MonkeyPatch) -> None:
+    seed_calls: list[str] = []
+
+    import app.seed as seed_module
+
+    for attr in dir(seed_module):
+        value = getattr(seed_module, attr)
+        if callable(value) and not attr.startswith("_"):
+            original = value
+            monkeypatch.setattr(
+                seed_module,
+                attr,
+                lambda *args, _orig=original, _name=attr, **kwargs: (
+                    seed_calls.append(_name) or _orig(*args, **kwargs)
+                ),
+            )
+
+    from app.main import app
+    from fastapi.testclient import TestClient
+
+    with TestClient(app):
+        pass
+
+    assert seed_calls == [], (
+        "Seed functions must not be called during FastAPI startup. "
+        f"Called: {seed_calls}"
+    )
 
 
 class FakeApi:
@@ -153,10 +207,10 @@ def test_shopflow_scope_parses_to_one_exact_usd_requirement_span() -> None:
 
 
 def test_complete_showcase_is_repeatable_and_preserves_baselines(client, login, database):
+    from app.domains.sources.source_storage import get_storage
+    from app.jobs.operation_jobs import execute_with
+    from app.jobs.source_jobs import run_parse
     from app.main import app
-    from app.operation_jobs import execute_with
-    from app.source_jobs import run_parse
-    from app.source_storage import get_storage
     from test_sources import MemoryStorage
 
     storage = MemoryStorage()

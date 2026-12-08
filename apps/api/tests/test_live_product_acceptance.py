@@ -10,7 +10,7 @@ import pytest
 from app import grounded_analysis
 from app.assistant_service import run_assistant
 from app.grounded_analysis import run_analysis
-from app.recovery_service import run_recommendation
+from app.domains.recovery.recovery_service import run_recommendation
 from test_grounded_analysis import authorized_baseline
 from test_operations import post
 

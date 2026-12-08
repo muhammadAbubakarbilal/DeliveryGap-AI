@@ -1,9 +1,9 @@
 from uuid import uuid4
 
 from app.evidence_models import DeliveryArtifact
-from app.operation_jobs import execute_with
+from app.jobs.operation_jobs import execute_with
 from app.operation_models import Operation
-from app.report_service import safe_cell
+from app.domains.reporting.report_service import safe_cell
 from sqlalchemy import select
 from test_scope_integrity import grounded
 

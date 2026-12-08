@@ -8,9 +8,9 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.domains.sources.source_models import SourceCommand
 from app.models import Member, Project
 from app.security import Principal, project_access
-from app.source_models import SourceCommand
 
 
 def lock_write(

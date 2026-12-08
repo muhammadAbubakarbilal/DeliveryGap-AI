@@ -2,7 +2,7 @@ import json
 
 import pytest
 from app.ai_gateway import GatewayUnavailable
-from app.evidence_discovery import run_discovery
+from app.domains.evidence.evidence_discovery import run_discovery
 from test_grounded_analysis import authorized_baseline, fixed_embeddings
 from test_operations import post
 
@@ -61,7 +61,9 @@ def test_discovery_unlinked_evidence_review_and_isolation(
                 }
             )
 
-    monkeypatch.setattr("app.evidence_discovery.get_ai_provider", lambda _: Gateway())
+    monkeypatch.setattr(
+        "app.domains.evidence.evidence_discovery.get_ai_provider", lambda _: Gateway()
+    )
     queued = post(client, base + "/evidence-discovery", body)
     assert queued.status_code == 202, queued.text
     run_discovery(database, queued.json()["id"])

@@ -8,11 +8,11 @@ from app.analysis_models import AnalysisRun
 from app.assistant_service import AssistantQuestion
 from app.assistant_service import enqueue as enqueue_question
 from app.commands import lock_write, remember, replay
-from app.evidence_discovery import DiscoveryCreate
-from app.evidence_discovery import enqueue as enqueue_discovery
-from app.evidence_routes import Key
-from app.extraction import ExtractCreate, enqueue
-from app.import_service import preview
+from app.domains.sources.extraction import ExtractCreate, enqueue
+from app.domains.evidence.evidence_discovery import DiscoveryCreate
+from app.domains.evidence.evidence_discovery import enqueue as enqueue_discovery
+from app.domains.evidence.evidence_routes import Key
+from app.domains.delivery.import_service import preview
 from app.operation_models import Operation, ReportSnapshot
 from app.operation_schemas import (
     CommitImport,
@@ -26,7 +26,7 @@ from app.operation_schemas import (
     RetryOperation,
 )
 from app.operation_service import reconcile_stopped_target, retry_operation
-from app.report_service import freeze, overview, render
+from app.domains.reporting.report_service import overview_for_project, render
 from app.security import DB, Auth, audit, project_access
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["Imports and reports"])
@@ -318,4 +318,4 @@ def project_overview(project_id: str, baseline_id: str, auth: Auth, db: DB) -> O
     from app.models import Project
 
     db.scalar(select(Project).where(Project.id == project_id).with_for_update())
-    return overview(freeze(db, project_id, baseline_id))
+    return overview_for_project(db, project_id, baseline_id)

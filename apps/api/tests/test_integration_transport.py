@@ -5,14 +5,16 @@ from email.utils import format_datetime
 
 import httpx
 import pytest
-from app.integration_providers import IntegrationFailure, RemoteClient
+from app.domains.integrations.integration_providers import IntegrationFailure, RemoteClient
 
 
 @pytest.fixture
 def transport(monkeypatch):
     real_client = httpx.Client
     sleeps = []
-    monkeypatch.setattr("app.integration_providers.time.sleep", sleeps.append)
+    monkeypatch.setattr(
+        "app.domains.integrations.integration_providers.time.sleep", sleeps.append
+    )
 
     def install(handler):
         def client(**kwargs):

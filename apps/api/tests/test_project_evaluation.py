@@ -1,6 +1,6 @@
 from uuid import uuid4
 
-from app.evaluation_service import run_evaluation
+from app.domains.evaluation.evaluation_service import run_evaluation
 from app.requirement_models import BaselineItem
 from sqlalchemy import select
 from test_grounded_analysis import authorized_baseline, provider_output
@@ -90,7 +90,9 @@ def test_project_dataset_is_frozen_and_evaluated_with_real_project_baseline(
             self.completion_calls.append(prompt)
             return provider_output(prompt)
 
-    monkeypatch.setattr("app.evaluation_service.get_ai_provider", lambda _: Gateway())
+    monkeypatch.setattr(
+        "app.domains.evaluation.evaluation_service.get_ai_provider", lambda _: Gateway()
+    )
     run_evaluation(database, queued.json()["id"])
     result = client.get(base + f"/operations/{queued.json()['id']}").json()
     assert result["status"] == "succeeded", result
@@ -109,7 +111,10 @@ def test_project_dataset_is_frozen_and_evaluated_with_real_project_baseline(
         result["result"]["classification_quality_by_method"][method]["cases_scored"] == 1
         for method in ("lexical", "semantic", "hybrid")
     )
-    assert len(Gateway.completion_calls) == 3
+    assert len(Gateway.completion_calls) == 4
+    assert sum("Compare the change request" in prompt for prompt in Gateway.completion_calls) == 3
+    assert sum("Summary to extract claims" in prompt for prompt in Gateway.completion_calls) == 1
+    assert result["result"]["faithfulness"]["assessment_note"]
     assert result["result"]["cases"][0]["predicted_classification"] == "CONFLICT"
     assert result["result"]["cases"][0]["expected_relevant_requirement_version_ids"] == [
         requirement_version_id

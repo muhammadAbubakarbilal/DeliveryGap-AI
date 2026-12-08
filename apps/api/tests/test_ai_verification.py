@@ -31,7 +31,7 @@ def test_database_rankings_preserve_rrf_without_python_vectors():
 
 
 def test_changed_evaluation_prompt_rejected_before_provider(client, login, database, monkeypatch):
-    from app import evaluation_service
+    from app.domains.evaluation import evaluation_service
     from test_operations import post
 
     base, _ = authorized_baseline(client, login, database)

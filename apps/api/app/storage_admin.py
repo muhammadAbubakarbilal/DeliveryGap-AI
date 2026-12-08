@@ -7,10 +7,10 @@ from datetime import timedelta
 from botocore.exceptions import ClientError
 from sqlalchemy import select
 
-from app.db import SessionLocal
+from app.db.session import SessionLocal
+from app.domains.sources.source_models import DocumentVersion
+from app.domains.sources.source_storage import S3Storage
 from app.models import now
-from app.source_models import DocumentVersion
-from app.source_storage import S3Storage
 
 
 def initialize() -> None:

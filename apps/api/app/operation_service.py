@@ -21,7 +21,7 @@ def reconcile_stopped_target(db: Session, operation: Operation) -> None:
         else operation.error or "Operation failed before completing generation."
     )
     if operation.kind == "recovery_recommendation":
-        from app.recovery_models import RecoveryPlan
+        from app.domains.recovery.recovery_models import RecoveryPlan
 
         plan = db.scalar(
             select(RecoveryPlan)
@@ -35,7 +35,7 @@ def reconcile_stopped_target(db: Session, operation: Operation) -> None:
         if plan:
             plan.generation_status, plan.generation_warning = "failed", warning
     elif operation.kind == "requirement_quality":
-        from app.requirement_quality_models import RequirementQualityRun
+        from app.domains.requirements.requirement_quality_models import RequirementQualityRun
 
         run = db.scalar(
             select(RequirementQualityRun)
@@ -121,7 +121,7 @@ def retry_operation(
     if operation.kind in {"analysis", "requirement_quality", "evidence_discovery"}:
         operation.result = None
     if operation.kind == "requirement_quality":
-        from app.requirement_quality_models import RequirementQualityRun
+        from app.domains.requirements.requirement_quality_models import RequirementQualityRun
 
         run = db.scalar(
             select(RequirementQualityRun).where(

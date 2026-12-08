@@ -12,13 +12,19 @@ from uuid import uuid4
 import boto3
 import pytest
 from app.config import get_settings
+from app.domains.sources.source_models import (
+    DocumentVersion,
+    JobAttempt,
+    OutboxEvent,
+    ParseJob,
+    SourceSpan,
+)
+from app.domains.sources.source_storage import S3Storage
 from app.evidence_models import DeliveryArtifact
+from app.jobs.operation_jobs import execute as execute_operation
+from app.jobs.source_jobs import dispatch, execute
 from app.models import now
-from app.operation_jobs import execute as execute_operation
 from app.operation_models import Operation, ReportSnapshot
-from app.source_jobs import dispatch, execute
-from app.source_models import DocumentVersion, JobAttempt, OutboxEvent, ParseJob, SourceSpan
-from app.source_storage import S3Storage
 from app.storage_admin import initialize
 from botocore import UNSIGNED
 from botocore.config import Config

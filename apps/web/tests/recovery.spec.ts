@@ -5,7 +5,7 @@ test("risk review and approved recovery execution survive reload", async ({page}
   await page.getByLabel("Email address").fill("admin@example.com");
   await page.getByLabel("Password", {exact:true}).fill("smoke-only-password");
   await page.getByRole("button", {name:"Sign in", exact:true}).click();
-  await expect(page.getByRole("link", {name:"Home", exact:true})).toBeVisible();
+  await expect(page.getByRole("link", {name:"Home",exact:true})).toBeVisible();
   const session = await (await page.request.get("/api/v1/auth/me")).json();
   const headers = {"x-csrf-token":session.csrf_token, origin:new URL(page.url()).origin};
   async function post(path: string, data: object) {
@@ -24,8 +24,11 @@ test("risk review and approved recovery execution survive reload", async ({page}
   await page.goto(`/projects/${project.id}/risks`);
   await page.getByRole("button", {name:"Refresh risks",exact:true}).click();
   await expect(page.getByRole("heading", {name:"Approved requirement has no accepted delivery evidence"})).toBeVisible();
-  await page.getByText("More project tools", {exact:true}).click();
-  await page.getByRole("link", {name:"Recovery planning",exact:true}).click();
+  const projectTools = page.locator("details.project-navigation-menu");
+  if (!(await projectTools.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await page.getByText("More project tools", {exact:true}).click();
+  }
+  await page.getByRole("link", {name:"Recovery",exact:true}).click();
   await expect(page.getByText("Turn an open risk into a recovery proposal.", {exact:false})).toBeVisible();
   await page.getByRole("button", {name:"Draft recovery plan",exact:true}).click();
   await expect(page.getByRole("button", {name:"Execute approved task"})).toHaveCount(0);

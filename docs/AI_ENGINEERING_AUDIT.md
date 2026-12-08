@@ -24,7 +24,7 @@ This is a real implementation, not a placeholder, and it reflects a disciplined 
 
 ### Extraction
 
-Primary implementation: [apps/api/app/extraction.py](../apps/api/app/extraction.py)
+Primary implementation: [apps/api/app/domains/sources/extraction.py](../apps/api/app/domains/sources/extraction.py)
 
 The extraction path handles requirement generation from source documents and persists versioned requirement drafts and review states. It is designed to preserve evidence linkage and does not allow approval without grounding.
 
@@ -41,8 +41,8 @@ This layer abstracts provider access and keeps the AI stack configurable. The pr
 
 Relevant files:
 
-- [apps/api/app/evaluation_service.py](../apps/api/app/evaluation_service.py)
-- [apps/api/app/evaluation.py](../apps/api/app/evaluation.py)
+- [apps/api/app/domains/evaluation/evaluation_service.py](../apps/api/app/domains/evaluation/evaluation_service.py)
+- [apps/api/app/domains/evaluation/evaluation.py](../apps/api/app/domains/evaluation/evaluation.py)
 - [docs/evaluation.md](./evaluation.md)
 - [datasets/eval/shopflow-v1.json](../datasets/eval/shopflow-v1.json)
 

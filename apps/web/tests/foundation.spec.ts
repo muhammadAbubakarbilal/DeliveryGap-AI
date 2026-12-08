@@ -52,7 +52,8 @@ test("authenticated project setup, settings, membership and logout", async ({ pa
   await page.getByLabel("Description").fill("Created through the actual UI and FastAPI.");
   await page.getByRole("button", { name: "Create project", exact: true }).click();
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "Browser smoke project" }) }).click();
-  await expect(page.getByRole("heading", { name: "What's done and what remains" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Browser smoke project", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Project progress" })).toBeVisible();
   const projectUrl = page.url();
   await page.getByRole("navigation", { name: "Project workflow", exact: true }).getByRole("link", { name: "Sources", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Add a document", exact: true })).toBeVisible();
@@ -89,9 +90,13 @@ test("read-only reviewer sees real data but no management controls", async ({ pa
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: "ShopFlow Checkout" }) }).click();
   await expect(page.getByRole("button", { name: "Settings", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Upload sources", exact: true })).toHaveCount(0);
-  await page.getByText("View all project tools", { exact: true }).click();
-  await expect(page.getByRole("link", { name: "View delivery evidence", exact: true })).toBeVisible();
-  await expect(page.getByText("Your reviewer role is read-only.", { exact: false })).toBeVisible();
+  const projectTools = page.locator("details.project-navigation-menu");
+  if (!(await projectTools.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await page.getByText("More project tools", { exact: true }).click();
+  }
+  await expect(page.getByRole("link", { name: "Delivery", exact: true })).toBeVisible();
+  await page.getByText("View the full project checklist", { exact: true }).click();
+  await expect(page.getByText("Your role is read-only.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Members", exact: true }).click();
   await expect(page.getByRole("table").getByText("Sam Rivera", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add member" })).toHaveCount(0);
@@ -122,6 +127,7 @@ test("mobile workspace navigation is compact, keyboard operable, and preserves r
   const closeMenu = page.getByRole("button", { name: "Close menu", exact: true });
   await expect(closeMenu).toHaveAttribute("aria-expanded", "true");
   await expect(navigation.getByRole("link", { name: "Projects", exact: true })).toBeVisible();
+  await navigation.getByText("Administration", { exact: true }).click();
   await navigation.getByRole("link", { name: "Clients", exact: true }).focus();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Menu", exact: true })).toBeFocused();

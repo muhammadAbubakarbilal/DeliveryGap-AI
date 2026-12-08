@@ -20,39 +20,39 @@ This inventory is based on the actual code and workflow implemented in the repos
 
 ### Source documents and parsing
 
-- Document and document-version models in [apps/api/app/source_models.py](../apps/api/app/source_models.py)
-- Source upload, validation, deduplication, storage, and parse job creation in [apps/api/app/source_service.py](../apps/api/app/source_service.py)
-- Document route layer in [apps/api/app/source_routes.py](../apps/api/app/source_routes.py)
+- Document and document-version models in [apps/api/app/domains/sources/source_models.py](../apps/api/app/domains/sources/source_models.py)
+- Source upload, validation, deduplication, storage, and parse job creation in [apps/api/app/domains/sources/source_service.py](../apps/api/app/domains/sources/source_service.py)
+- Document route layer in [apps/api/app/domains/sources/source_routes.py](../apps/api/app/domains/sources/source_routes.py)
 - Source workspace UI in [apps/web/src/components/source-workspace.tsx](../apps/web/src/components/source-workspace.tsx)
 
 ### Requirements and baselines
 
-- Requirement versioning, approval/rejection, and baseline publication in [apps/api/app/requirement_models.py](../apps/api/app/requirement_models.py) and [apps/api/app/requirement_service.py](../apps/api/app/requirement_service.py)
+- Requirement versioning, approval/rejection, and baseline publication in [apps/api/app/requirement_models.py](../apps/api/app/requirement_models.py) and [apps/api/app/domains/requirements/requirement_service.py](../apps/api/app/domains/requirements/requirement_service.py)
 - Baseline lifecycle and selection UI in [apps/web/src/components/requirements-workspace.tsx](../apps/web/src/components/requirements-workspace.tsx)
 - Immutable requirement lineage and review events
 
 ### Change analysis and findings
 
 - Baseline-aware request decomposition, BM25 retrieval, semantic retrieval, RRF fusion, and citation validation in [apps/api/app/grounded_analysis.py](../apps/api/app/grounded_analysis.py)
-- Analysis job queueing and result persistence in [apps/api/app/analysis_service.py](../apps/api/app/analysis_service.py)
+- Analysis job queueing and result persistence in [apps/api/app/domains/analysis/analysis_service.py](../apps/api/app/domains/analysis/analysis_service.py)
 - Findings review flow and statuses in [apps/api/app/analysis_models.py](../apps/api/app/analysis_models.py)
 - Analysis workspace UI in [apps/web/src/components/analysis-workspace.tsx](../apps/web/src/components/analysis-workspace.tsx)
 
 ### Evidence and traceability
 
 - Delivery artifact and artifact-link tables in [apps/api/app/evidence_models.py](../apps/api/app/evidence_models.py)
-- Artifact creation, link approval, and evidence upload/export service in [apps/api/app/evidence_service.py](../apps/api/app/evidence_service.py)
+- Artifact creation, link approval, and evidence upload/export service in [apps/api/app/domains/evidence/evidence_service.py](../apps/api/app/domains/evidence/evidence_service.py)
 - Evidence workflow UI and traceability screens in [apps/web/src/components/evidence-workspace.tsx](../apps/web/src/components/evidence-workspace.tsx)
 
 ### AI evaluation
 
-- Synthetic evaluation runner in [apps/api/app/evaluation_service.py](../apps/api/app/evaluation_service.py)
+- Synthetic evaluation runner in [apps/api/app/domains/evaluation/evaluation_service.py](../apps/api/app/domains/evaluation/evaluation_service.py)
 - Fixture-driven evaluation config in [datasets/eval/shopflow-v1.json](../datasets/eval/shopflow-v1.json)
-- Evaluation API in [apps/api/app/evaluation_routes.py](../apps/api/app/evaluation_routes.py)
+- Evaluation API in [apps/api/app/domains/evaluation/evaluation_routes.py](../apps/api/app/domains/evaluation/evaluation_routes.py)
 
 ### Operations and jobs
 
-- Durable operation queueing, retries, and leases in [apps/api/app/operation_models.py](../apps/api/app/operation_models.py), [apps/api/app/operation_service.py](../apps/api/app/operation_service.py), and [apps/api/app/operation_jobs.py](../apps/api/app/operation_jobs.py)
+- Durable operation queueing, retries, and leases in [apps/api/app/operation_models.py](../apps/api/app/operation_models.py), [apps/api/app/operation_service.py](../apps/api/app/operation_service.py), and [apps/api/app/jobs/operation_jobs.py](../apps/api/app/jobs/operation_jobs.py)
 - Upload, extraction, analysis, evaluation, import, and report jobs all route through the same durable operation model
 
 ### Local demo support

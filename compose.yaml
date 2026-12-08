@@ -99,7 +99,7 @@ services:
 
   dispatcher:
     <<: *api
-    command: ["/app/.venv/bin/python", "-m", "app.source_jobs"]
+    command: ["/app/.venv/bin/python", "-m", "app.jobs.source_jobs"]
     restart: unless-stopped
     depends_on:
       redis: { condition: service_healthy }

@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import Executable
 
 from app.config import Settings, get_settings
-from app.db import SessionLocal
+from app.db.session import SessionLocal
 from app.models import LoginSession, LoginThrottle, PasswordResetToken, User
 from app.schemas import UserCreate
 from app.security import audit, aware, hasher, token_hash

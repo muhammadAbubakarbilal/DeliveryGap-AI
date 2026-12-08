@@ -44,6 +44,7 @@ test("requirement quality review and AI executive report persist, reload, and re
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText("Draft saved for review.", { exact: true })).toBeVisible();
 
+  await page.getByText("AI quality checks", { exact: true }).click();
   await page.getByRole("button", { name: "Analyze Requirement Quality", exact: true }).click();
   await expect(page.getByText("Requirement quality analysis queued.", { exact: true })).toBeVisible();
   const finding = page.getByText("The requirement does not specify an observable acceptance check.", { exact: true });
@@ -70,7 +71,7 @@ test("requirement quality review and AI executive report persist, reload, and re
 
   const projectId = new URL(page.url()).pathname.split("/")[2];
   await page.goto(`/projects/${projectId}/evidence#reports`);
-  await page.getByLabel("Report baseline").selectOption({ label: "B1" });
+  await page.getByLabel("Published baseline", { exact: true }).selectOption({ label: "B1" });
   const generateReport = page.getByRole("button", { name: "Generate executive report", exact: true });
   await expect(generateReport).toBeEnabled();
   await generateReport.click();
