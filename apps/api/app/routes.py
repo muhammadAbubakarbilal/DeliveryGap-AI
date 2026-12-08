@@ -1,3 +1,4 @@
+import logging
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, cast
@@ -8,8 +9,8 @@ from sqlalchemy.orm import Session
 
 from app.commands import lock_write
 from app.config import get_settings
-from app.models import LoginSession, LoginThrottle, Member, Project, User
 from app.domains.projects.project_creation import create_project as create_project_command
+from app.models import LoginSession, LoginThrottle, Member, Project, User
 from app.schemas import (
     ExternalAIConsentUpdate,
     LoginInput,
@@ -48,6 +49,7 @@ from app.security import (
 from app.services import lock_project, project_output, protect_last_lead, read_project
 
 router = APIRouter(prefix="/api/v1")
+logger = logging.getLogger("deliverygap.auth")
 
 
 def session_output(db: Session, user: User, csrf_token: str) -> SessionOut:
@@ -91,12 +93,28 @@ def login(body: LoginInput, request: Request, response: Response, db: DB) -> Ses
         throttle.attempts = 0
         throttle.window_start = current
     if throttle.attempts >= 10:
+        logger.warning(
+            "auth_login_rate_limited request_id=%s",
+            getattr(request.state, "request_id", "unknown"),
+        )
         raise HTTPException(429, "Too many attempts. Try again in 15 minutes.")
     throttle.attempts += 1
     db.commit()
     user = db.scalar(select(User).where(User.email == email))
     valid = verify_password(user.password_hash if user else DUMMY_HASH, body.password)
     if not user or not valid or not user.is_active:
+        reason = (
+            "account_not_found"
+            if user is None
+            else "invalid_password"
+            if not valid
+            else "account_inactive"
+        )
+        logger.warning(
+            "auth_login_rejected request_id=%s reason=%s",
+            getattr(request.state, "request_id", "unknown"),
+            reason,
+        )
         raise HTTPException(401, "Incorrect email or password")
     db.execute(
         update(LoginThrottle)

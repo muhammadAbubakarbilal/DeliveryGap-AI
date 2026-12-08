@@ -57,6 +57,21 @@ The API health endpoints are:
 /api/v1/health/ready
 ```
 
+### Production error logs
+
+Use the Railway API service's deploy logs to diagnose failed requests. Each
+response includes a request ID; match it to `request_complete`,
+`auth_login_rejected`, `database_operation_failed`, or `request_failed` log
+entries. Logs include the request method/path and status, safe login failure
+reasons (`account_not_found`, `invalid_password`, or `account_inactive`),
+database driver error type, SQLSTATE when available, and a classified database
+failure category. Unexpected server errors include stack locations without
+exception messages or local variables.
+
+Credentials, emails, cookies, and raw exception messages are intentionally
+omitted. A login response remains generic to avoid revealing whether an
+account exists or is active.
+
 ## Backend: Railway worker and dispatcher
 
 Create separate Railway services for:
