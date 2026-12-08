@@ -77,7 +77,10 @@ either without private storage and Redis configured.
 
 ## Frontend: Vercel
 
-Create a Vercel project with the repository root.
+Create a Vercel project for this repository and set **Root Directory** to
+`apps/web`. Keep **Include files outside the root directory** enabled so the
+pnpm workspace manifest, root lockfile, and shared configuration remain
+available to the app.
 
 Set the environment variable:
 
@@ -86,11 +89,11 @@ INTERNAL_API_URL=https://your-railway-api-service.example
 NEXT_TELEMETRY_DISABLED=1
 ```
 
-The repository `vercel.json` uses:
+The app's `vercel.json` uses:
 
-- `pnpm install --frozen-lockfile`
-- `pnpm --filter @deliverygap/web build`
-- `apps/web/.next` as the framework output
+- the pinned pnpm version and frozen workspace install
+- `pnpm build` from the web app root
+- Next.js's default `.next` output directory
 
 The Next.js proxy in `apps/web/next.config.ts` sends browser `/api/v1/*`
 requests to `INTERNAL_API_URL`. This keeps browser cookies and CSRF origin
