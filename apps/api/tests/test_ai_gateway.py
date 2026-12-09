@@ -103,6 +103,41 @@ def test_embedding_gateway_restores_input_order_and_validates_values():
     ]
 
 
+def test_neon_gateway_reuses_pooled_client_for_embedding_and_completion(monkeypatch):
+    requests = []
+
+    def respond(request):
+        requests.append(str(request.url))
+        if request.url.path.endswith("/embeddings"):
+            return httpx.Response(200, json={"data": [{"index": 0, "embedding": [1, 2, 3]}]})
+        return httpx.Response(200, json={"choices": [{"message": {"content": "OK"}}]})
+
+    pooled_client = httpx.Client(transport=httpx.MockTransport(respond))
+    pooled_clients = []
+    monkeypatch.setattr(
+        ai_gateway,
+        "_pooled_http_client",
+        lambda provider: (pooled_clients.append(provider), pooled_client)[1],
+    )
+    gateway = NeonGateway(
+        Settings(
+            neon_ai_gateway_base_url="https://gateway.example",
+            neon_ai_gateway_token="test-only",
+        )
+    )
+
+    assert gateway.embed_many(["input"], dimensions=3) == [[1.0, 2.0, 3.0]]
+    assert gateway.complete("Reply OK") == "OK"
+
+    assert requests == [
+        "https://gateway.example/v1/embeddings",
+        "https://gateway.example/v1/chat/completions",
+    ]
+    assert pooled_clients == ["neon", "neon"]
+    assert not pooled_client.is_closed
+    pooled_client.close()
+
+
 @pytest.mark.parametrize(
     "items",
     [

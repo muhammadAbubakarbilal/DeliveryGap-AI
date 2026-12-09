@@ -55,6 +55,7 @@ test("authenticated project setup, settings, membership and logout", async ({ pa
   await expect(page.getByRole("heading", { name: "Browser smoke project", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Project progress" })).toBeVisible();
   const projectUrl = page.url();
+  await page.getByText("More project tools", { exact: true }).click();
   await page.getByRole("navigation", { name: "Project workflow", exact: true }).getByRole("link", { name: "Sources", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Add a document", exact: true })).toBeVisible();
   await page.goto(projectUrl);
@@ -94,7 +95,7 @@ test("read-only reviewer sees real data but no management controls", async ({ pa
   if (!(await projectTools.evaluate(element => (element as HTMLDetailsElement).open))) {
     await page.getByText("More project tools", { exact: true }).click();
   }
-  await expect(page.getByRole("link", { name: "Delivery", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Delivery evidence", exact: true })).toBeVisible();
   await page.getByText("View the full project checklist", { exact: true }).click();
   await expect(page.getByText("Your role is read-only.", { exact: false })).toBeVisible();
   await page.getByRole("button", { name: "Members", exact: true }).click();

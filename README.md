@@ -118,6 +118,4 @@ exercises real queue/storage failure paths when a Linux Docker runner is availab
 
 Authentication uses FastAPI email/password sessions. See [signup approval and super-admin management](docs/authentication.md).
 
-For hosted deployment, use [Vercel and Railway deployment](docs/VERCEL_RAILWAY_DEPLOYMENT.md).
-
 The optional cross-project management assistant requires the additional `PORTFOLIO_ADMIN_EMAILS` allowlist and per-project external-AI consent. See [the management assistant guide](docs/management-assistant.md) before enabling it.

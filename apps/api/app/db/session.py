@@ -82,33 +82,6 @@ def _build_engine() -> Engine:
     return create_engine(settings.database_url, **kwargs)
 
 
-def database_failure_details(exc: BaseException) -> tuple[str, str, str]:
-    original = getattr(exc, "orig", exc)
-    message = str(original).casefold()
-    sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
-    if "password authentication failed" in message or "authentication failed" in message:
-        category = "authentication_failed"
-    elif "could not translate host name" in message or "name or service not known" in message:
-        category = "dns_resolution_failed"
-    elif "database" in message and "does not exist" in message:
-        category = "database_not_found"
-    elif "connection timed out" in message or "timeout expired" in message:
-        category = "connection_timeout"
-    elif "connection refused" in message:
-        category = "connection_refused"
-    elif "network is unreachable" in message:
-        category = "network_unreachable"
-    elif "ssl" in message or "tls" in message or "certificate verify failed" in message:
-        category = "tls_connection_failed"
-    elif "too many connections" in message or "remaining connection slots" in message:
-        category = "connection_limit"
-    elif "no pg_hba.conf entry" in message or "not allowed to connect" in message:
-        category = "network_access_denied"
-    else:
-        category = "database_driver_error"
-    return type(original).__name__, str(sqlstate or "none"), category
-
-
 engine = _build_engine()
 _install_idle_connection_check(engine, _POOL_PING_IDLE_SECONDS)
 
@@ -131,16 +104,8 @@ def warm_pool() -> None:
             conn.execute(text("SELECT 1"))
             connections.append(conn)
             warmed += 1
-    except Exception as exc:
-        error_type, sqlstate, category = database_failure_details(exc)
-        logger.warning(
-            "pool_warmup_failed warmed=%d/%d driver_error_type=%s sqlstate=%s category=%s",
-            warmed,
-            _POOL_SIZE,
-            error_type,
-            sqlstate,
-            category,
-        )
+    except Exception:
+        logger.warning("pool warm-up interrupted after %d/%d connections", warmed, _POOL_SIZE)
     finally:
         for conn in connections:
             try:

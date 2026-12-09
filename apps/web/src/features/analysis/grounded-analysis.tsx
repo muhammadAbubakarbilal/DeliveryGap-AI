@@ -124,10 +124,10 @@ export function GroundedAnalysis({ projectId, baselines, canWrite, canCancel, ex
   }, [base, page, refresh]);
   return <section className="panel"><h2>Analyze a change request</h2>
     <p>Paste the client request and choose its agreed baseline. AI proposes how each requested change relates to that agreement; a lead must check the evidence and decide.</p><details><summary>How AI analysis works and its limits</summary>
-    <p>Each change request is decomposed into at most 10 exact, non-overlapping action spans, then compared with a published baseline using BM25 and semantic retrieval. The configured model receives each span and up to five approved passages. Retrieval ranks are not confidence scores, and findings require human review.</p>
-    <p>Model quality has not been evaluated on human-reviewed held-out data. No retrieved evidence does not prove missing scope or implementation.</p>
+    <p>DeliveryGap compares a request with passages from the selected approved scope version and proposes a finding with supporting evidence. A project lead checks the original request and cited passages before deciding. Missing evidence is not proof that scope or implementation is missing.</p>
+    <p>This AI assistance has not been evaluated against a separate set of human-reviewed examples. Its suggestions are not decisions and do not change the approved scope.</p>
     {!externalAiConsent && <p role="status">A project lead must enable external AI processing in project settings before analysis can be queued.</p>}
-    <p>Requires the background worker and an enabled AI provider. No match produces an insufficient-evidence result.</p></details>
+    <p>Analysis is queued for background processing. If the available evidence cannot answer the request, the result should say that more information is needed.</p></details>
     {!externalAiConsent && <p className="workflow-notice">AI assistance is off. Ask a lead to enable it in project Settings, or record a manual proposal above.</p>}
     {error && <p role="alert">{error} <button onClick={() => {setError(""); setRefresh(n => n + 1);}}>Refresh analysis jobs</button></p>}
     {canWrite && <form className="stack" onSubmit={event => {
@@ -138,7 +138,7 @@ export function GroundedAnalysis({ projectId, baselines, canWrite, canCancel, ex
       void api<Operation>(`${base}/analysis-jobs`, {method:"POST", body:payload, headers:{"Idempotency-Key":key.current.value}}, session.csrf_token)
         .then(operation => {key.current = null; submitted.current.add(operation.id); setPage(1); setRefresh(n => n + 1);})
         .catch(e => setError(message(e))).finally(() => setBusy(false));
-    }}><label>Analysis baseline<select name="baseline" required><option value="">Choose a published baseline</option>{baselines.map(b => <option key={b.id} value={b.id}>B{b.number}</option>)}</select></label>
+    }}><label>Approved scope version<select name="baseline" required><option value="">Choose a version</option>{baselines.map(b => <option key={b.id} value={b.id}>Version {b.number}</option>)}</select></label>
       <label>Change request<textarea name="request" required maxLength={4000} rows={4}/></label>
       <button className="primary" disabled={busy || !baselines.length || !externalAiConsent}>Queue change analysis</button></form>}
     {!jobs.length && <p>No analysis jobs on this page.</p>}
@@ -146,10 +146,10 @@ export function GroundedAnalysis({ projectId, baselines, canWrite, canCancel, ex
       {job.error && <p role="alert">{job.error}</p>}
       {job.status === "succeeded" && isRecord(job.result) && typeof job.result.message === "string"
         && <p role="status">{job.result.message}</p>}
-      {isRecord(job.result) && <>
+      {canCancel && isRecord(job.result) && <>
         <details className="panel">
-          <summary>AI run inspector · model, prompts, configuration, and measured time</summary>
-          <p>Project {String(job.result.project_id ?? projectId)} · Baseline B{String(job.result.baseline_number ?? "unknown")} · {String(job.result.baseline_id ?? "unknown")}</p>
+          <summary>Advanced: technical run details</summary>
+          <p>Project {String(job.result.project_id ?? projectId)} · Approved scope version {String(job.result.baseline_number ?? "unknown")} · {String(job.result.baseline_id ?? "unknown")}</p>
           <p>Run {String(job.result.run_id ?? "Not completed")} · Operation {job.id}</p>
           {typeof job.result.input_text === "string" && <><h3>Original client request</h3><QuotedPassage text={job.result.input_text}/></>}
           <p>Semantic retrieval backend: {String(job.result.retrieval_backend ?? "Not recorded; do not infer PostgreSQL execution")}</p>
@@ -179,17 +179,17 @@ export function GroundedAnalysis({ projectId, baselines, canWrite, canCancel, ex
       </>}
       {requestSegments(job.result).map(segment => <div key={segment.request_index}>
         <h3>Request {segment.request_index + 1} · {segment.status}</h3>
-        <details><summary>Source location details</summary><p>Source characters {segment.start}–{segment.end} (zero-based Unicode code-point offsets; end is exclusive).</p></details>
+        {canCancel && <details><summary>Source location details</summary><p>Source characters {segment.start}–{segment.end} (zero-based Unicode code-point offsets; end is exclusive).</p></details>}
         <QuotedPassage text={segment.text} />
         {segment.error && <p role="alert">{segment.error}</p>}
         {segment.classification && <section aria-label={`Finding for request ${segment.request_index + 1}`}>
           <h4>Proposed classification: {segment.classification}</h4>
           {segment.summary && <p>{segment.summary}</p>}
-          <p>Missing information: not separately structured by the model; inspect its explanation and cited sources.</p>
-          <p>Schema: validated before persistence. Citation existence and source membership: {segment.citationValid ? "valid" : "failed"}. Semantic support: not independently reviewed.</p>
+          <p>What remains uncertain: check the full source context and ask for clarification if the cited passages do not settle the request. Missing evidence is not proof of missing work.</p>
+          {canCancel && <p>Technical checks: citation existence and source membership {segment.citationValid ? "passed" : "failed"}; semantic support still requires human review.</p>}
           {segment.evidenceQuote && <QuotedPassage text={segment.evidenceQuote} />}
         </section>}
-        {segment.candidates.length > 0 && <>
+        {canCancel && segment.candidates.length > 0 && <>
           <details><summary>Advanced: retrieved scope passages</summary>
             <p>Ranks and similarity scores describe retrieval only; they are not confidence values.</p>
             <h4>Retrieved baseline candidates</h4>

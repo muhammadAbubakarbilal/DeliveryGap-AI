@@ -37,7 +37,7 @@ export function ManualChange({projectId, baselines, canWrite, onSaved}: {
     return () => controller.abort();
   }, [projectId, baseline, retry]);
   return <section className="panel"><h2>Record a manual change proposal</h2>
-    <p>No AI is required. Record your comparison with approved scope, cite evidence, and ask a lead to confirm, dismiss, or request clarification. Missing evidence is not proof of missing implementation.</p>
+    <p>No AI is required. Compare the request with an approved scope version, cite evidence, and ask a lead to confirm, dismiss, or request clarification. Missing evidence is not proof of missing implementation.</p>
     {error && <p role="alert">{error} <button onClick={() => {setError(""); setLoading(Boolean(baseline)); setRetry(n => n + 1);}}>Refresh source evidence</button></p>}
     {notice && <p role="status">{notice}</p>}
     {!canWrite ? <p>Contributor access to an active project is required to submit proposals.</p> : <form className="stack" onSubmit={event => {
@@ -50,9 +50,9 @@ export function ManualChange({projectId, baselines, canWrite, onSaved}: {
       void api(`/projects/${projectId}/manual-analysis`, {method:"POST", body:payload, headers:{"Idempotency-Key":key.current.key}}, session.csrf_token)
         .then(() => {key.current = null; form.reset(); setNotice("Manual proposal saved for lead review."); onSaved();})
         .catch(e => setError(message(e))).finally(() => setBusy(false));
-    }}><label>Proposal baseline<select required value={baseline} onChange={e => {
+    }}><label>Approved scope for this proposal<select required value={baseline} onChange={e => {
       setBaseline(e.target.value); setSelected(""); setQuote(""); setCitations([]); setError(""); setLoading(Boolean(e.target.value));
-    }}><option value="">Choose a published baseline</option>{baselines.map(b => <option key={b.id} value={b.id}>B{b.number}</option>)}</select></label>
+    }}><option value="">Choose a version</option>{baselines.map(b => <option key={b.id} value={b.id}>Version {b.number}</option>)}</select></label>
       <label>Requested change<textarea name="request" required maxLength={20000} rows={3}/></label>
       <label>Proposed classification<select value={classification} onChange={e => setClassification(e.target.value as Input["classification"])}>{classes.map(c => <option key={c} value={c}>{findingLabels[c] ?? c}</option>)}</select></label>
       <p>Conflict needs an explicit incompatible condition. A potential addition needs a concrete extension and must acknowledge that other provisions may cover it.</p>

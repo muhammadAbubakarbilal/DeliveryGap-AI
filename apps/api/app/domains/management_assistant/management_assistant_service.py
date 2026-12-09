@@ -1968,6 +1968,7 @@ def run_management_assistant(factory: sessionmaker[Session], operation_id: str) 
             ),
             can_continue,
         )
+        embedding_ms = round((perf_counter() - embedding_started) * 1000, 3)
         retrieval_started = perf_counter()
         docs = [{**row, "text": retrieval_text(row)} for row in prefiltered]
         vector_map = {row["id"]: vector for row, vector in zip(docs, vectors[1:], strict=True)}
@@ -1986,6 +1987,7 @@ def run_management_assistant(factory: sessionmaker[Session], operation_id: str) 
                 and len(selected_by_project) < MAX_ANSWER_RECORDS
             ):
                 selected_by_project[project_id] = row
+        retrieval_ms = round((perf_counter() - retrieval_started) * 1000, 3)
 
         for candidate_row in selected_by_project.values():
             project_id = str(candidate_row["project_id"])
@@ -2035,6 +2037,7 @@ def run_management_assistant(factory: sessionmaker[Session], operation_id: str) 
                 category="cancelled",
                 retryable=False,
             )
+        completion_started = perf_counter()
         try:
             raw = provider.complete(
                 prompt,
@@ -2071,14 +2074,17 @@ def run_management_assistant(factory: sessionmaker[Session], operation_id: str) 
                 "answer uses recorded project metrics only."
             )
             result["citation_validation"] = "passed_exact_quote_and_project_scope_fallback"
+        finally:
+            completion_ms = round((perf_counter() - completion_started) * 1000, 3)
         result["comparison_metrics"] = structured_metrics
         if result.get("citation_validation") != "passed_exact_quote_and_project_scope_fallback":
             result["citation_validation"] = "passed_exact_quote_and_project_scope"
         result["retrieved_project_count"] = len(selected_by_project)
         result["candidate_count"] = len(prefiltered)
         result["stage_timings_ms"] = {
-            "retrieval_embedding": round((perf_counter() - embedding_started) * 1000, 3),
-            "hybrid_ranking": round((perf_counter() - retrieval_started) * 1000, 3),
+            "retrieval_embedding": embedding_ms,
+            "hybrid_ranking": retrieval_ms,
+            "completion": completion_ms,
         }
     except AnalysisStopped:
         failure = "Portfolio investigation was cancelled before it could complete"

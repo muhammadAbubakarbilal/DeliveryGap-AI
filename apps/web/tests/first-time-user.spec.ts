@@ -28,10 +28,13 @@ test("first-time project manager reaches a clear setup action", async ({ page, b
 
   await expect(page.getByRole("heading", { name: "First-time delivery review", exact: true })).toBeVisible();
   await page.getByRole("link", { name: /First-time delivery review/ }).click();
-  await expect(page.getByRole("heading", { name: "Assign project evidence sources", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Add your project brief", exact: true })).toBeVisible();
   await expect(page.getByText("Agreed scope", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Delivery evidence", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("Change reviews", { exact: true }).first()).toBeVisible();
+  const projectWorkflow = page.getByRole("navigation", { name: "Project workflow", exact: true });
+  await expect(projectWorkflow.getByRole("link")).toHaveCount(5);
+  await expect(projectWorkflow.getByRole("link", { name: "Change requests", exact: true })).toBeVisible();
+  await page.getByText("More project tools", { exact: true }).click();
+  await expect(projectWorkflow.getByRole("link", { name: "Delivery evidence", exact: true })).toBeVisible();
   await page.getByText("Source connections and processing", { exact: true }).click();
   await expect(page.getByRole("link", { name: "Manage source assignments →", exact: true }).first()).toBeVisible();
   await page.getByText("First-project setup guide", { exact: true }).click();

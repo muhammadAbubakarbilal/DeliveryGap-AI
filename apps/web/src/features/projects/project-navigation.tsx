@@ -14,6 +14,7 @@ const toolDescriptions: Record<string, string> = {
   recovery: "Propose actions for an open delivery risk. A lead reviews the proposal; approval and creating a task are separate steps.",
   "evaluation-lab": "Compare how well different AI search methods find requirements using reviewed examples. Use it to check search quality, not for routine project decisions.",
   "ai-inspector": "Look into how an AI result was produced or why an AI run failed. Use this when troubleshooting, not for everyday project reviews.",
+  "requirements#quality-checks": "Check requirement quality with advisory AI findings. These checks do not edit requirements or approved scope.",
 };
 
 const ProjectDataContext = createContext<ProjectContext>(null);
@@ -45,56 +46,62 @@ export function ProjectNavigation({ projectId, bottom = false }: { projectId: st
 
   const primary = [
     { path: base, label: "Overview" },
-    { path: `${base}/documents`, label: "Sources" },
     { path: `${base}/requirements`, label: "Agreed scope" },
-    { path: `${base}/analysis`, label: "Change reviews" },
-    { path: `${base}/evidence`, label: "Delivery" },
+    { path: `${base}/analysis`, label: "Change requests" },
+    { path: `${base}/approvals`, label: "Review queue" },
     { path: `${base}/evidence#reports`, label: "Reports" },
   ];
-  const tools = [
+  const tools: { title: string; paths: { path: string; label: string }[] }[] = [
     {
-      title: "Planning",
+      title: "Project setup",
       paths: [
-        ["tasks", "Tasks & milestones"],
-        ["scenarios", "Scenarios"],
+        { path: "documents", label: "Sources" },
+        { path: "integrations", label: "Jira & Google Drive" },
+        { path: "github", label: "GitHub" },
+        { path: "#members", label: "Members" },
+        { path: "#settings", label: "Project settings" },
       ],
     },
     {
-      title: "Source connections",
+      title: "Delivery and planning",
       paths: [
-        ["integrations", "Jira & Google Drive"],
-        ["github", "GitHub"],
-      ],
-    },
-    {
-      title: "Review details",
-      paths: [
-        ["promise-vs-reality", "Delivery status"],
-        ["delivery-intelligence", "Evidence assessment"],
-        ["risks", "Risks"],
-        ["recovery", "Recovery"],
-        ["activity", "Activity"],
-        ["approvals", "Project approvals"],
+        { path: "evidence", label: "Delivery evidence" },
+        { path: "promise-vs-reality", label: "Delivery status" },
+        { path: "delivery-intelligence", label: "Evidence assessment" },
+        { path: "risks", label: "Risks" },
+        { path: "recovery", label: "Recovery" },
+        { path: "activity", label: "Activity" },
+        { path: "tasks", label: "Tasks & milestones" },
+        { path: "scenarios", label: "Scenarios" },
       ],
     },
     {
       title: "AI & diagnostics",
       paths: [
-        ["assistant", "Project Assistant"],
-        ["evaluation-lab", "Evaluation Lab"],
-        ["ai-inspector", "AI Inspector"],
+        { path: "requirements#quality-checks", label: "Requirement quality checks" },
+        { path: "assistant", label: "Project Assistant" },
+        { path: "evaluation-lab", label: "Evaluation Lab" },
+        { path: "ai-inspector", label: "AI Inspector" },
       ],
     },
   ];
   const visibleTools = tools
     .map(group => {
+      if (group.title === "Project setup") {
+        const canManageSettings = session.user.is_admin || (context?.id === projectId && context.role === "lead");
+        return {
+          ...group,
+          paths: group.paths.filter(({ path }) => path !== "#settings" || canManageSettings),
+        };
+      }
       if (group.title !== "AI & diagnostics") return group;
       const isLead = context?.id === projectId && context.role === "lead";
       const isReviewer = context?.id === projectId && context.role === "reviewer";
       const canEvaluate = session.user.is_admin || isLead || isReviewer;
       const canInspect = session.user.is_admin || isLead;
-      const paths = group.paths.filter(([path]) => (
+      const paths = group.paths.filter(({ path }) => (
         path === "assistant"
+        || (path === "requirements#quality-checks" && canEvaluate)
         || (path === "evaluation-lab" && canEvaluate)
         || (path === "ai-inspector" && canInspect)
       ));
@@ -115,14 +122,15 @@ export function ProjectNavigation({ projectId, bottom = false }: { projectId: st
     return pathname === route || pathname.startsWith(`${route}/`);
   }
   const isReportsRoute = pathname === `${base}/evidence` && hash === "#reports";
-  const currentPrimary = pathname === base ? primary[0]
-    : isReportsRoute ? primary[5]
-    : isRouteOrNested(`${base}/documents`) || isRouteOrNested(`${base}/integrations`) || isRouteOrNested(`${base}/github`) ? primary[1]
-    : isRouteOrNested(`${base}/requirements`) ? primary[2]
-    : isRouteOrNested(`${base}/analysis`) || isRouteOrNested(`${base}/approvals`) ? primary[3]
-    : isRouteOrNested(`${base}/evidence`) ? primary[4]
+  const currentPrimary = pathname === base && !["#members", "#settings"].includes(hash) ? primary[0]
+    : isRouteOrNested(`${base}/requirements`) ? primary[1]
+    : isRouteOrNested(`${base}/analysis`) ? primary[2]
+    : isRouteOrNested(`${base}/approvals`) ? primary[3]
+    : isReportsRoute ? primary[4]
     : undefined;
   const specialistRoutes = [
+    `${base}/documents`,
+    `${base}/evidence`,
     `${base}/tasks`,
     `${base}/scenarios`,
     `${base}/integrations`,
@@ -132,16 +140,18 @@ export function ProjectNavigation({ projectId, bottom = false }: { projectId: st
     `${base}/risks`,
     `${base}/recovery`,
     `${base}/activity`,
-    `${base}/approvals`,
     `${base}/assistant`,
     `${base}/evaluation-lab`,
     `${base}/ai-inspector`,
   ];
-  const isSpecialistRoute = specialistRoutes.some(route => isRouteOrNested(route));
+  const isSpecialistRoute = specialistRoutes.some(route => isRouteOrNested(route))
+    || (pathname === `${base}/requirements` && hash === "#quality-checks");
+  const isProjectSetupRoute = pathname === base && ["#members", "#settings"].includes(hash);
   const workflow = [
     { path: `${base}/documents`, short: "sources" },
     { path: `${base}/requirements`, short: "requirements" },
     { path: `${base}/analysis`, short: "change requests" },
+    { path: `${base}/approvals`, short: "review queue" },
     { path: `${base}/evidence`, short: "delivery evidence" },
     { path: `${base}/evidence#reports`, short: "reports" },
   ];
@@ -172,14 +182,16 @@ export function ProjectNavigation({ projectId, bottom = false }: { projectId: st
             aria-current={currentPrimary?.path === item.path ? "page" : undefined}
           >{item.label}</Link>)}
         </div>
-        <details className="project-navigation-menu" open={isSpecialistRoute ? true : undefined}>
+        <details className="project-navigation-menu" open={isSpecialistRoute || isProjectSetupRoute ? true : undefined}>
           <summary className={isSpecialistRoute ? "is-active" : undefined}>More project tools <ArrowDown size={16} aria-hidden="true" /></summary>
           <div className="project-navigation-sections">
             {visibleTools.map(group => <div className="navigation-group" key={group.title}>
               <strong>{group.title}</strong>
-              {group.paths.map(([path, label]) => {
-                const href = `${base}/${path}`;
-                const current = isCurrent(href);
+              {group.paths.map(({ path, label }) => {
+                const href = path.startsWith("#") ? `${base}${path}` : `${base}/${path}`;
+                const current = path.startsWith("#")
+                  ? pathname === base && hash === path
+                  : isCurrent(href);
                 const exact = pathname === href.split("#")[0] && (!href.includes("#") || hash === href.slice(href.indexOf("#")));
                 const description = toolDescriptions[path];
                 const descriptionId = `project-tool-description-${path}`;

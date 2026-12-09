@@ -12,4 +12,4 @@ COPY datasets/synthetic_project/scope.md ./datasets/synthetic_project/scope.md
 RUN useradd --uid 10001 --create-home app
 USER app
 EXPOSE 8000
-CMD ["/bin/sh", "-c", "/app/.venv/bin/uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-access-log"]
+CMD ["/app/.venv/bin/uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

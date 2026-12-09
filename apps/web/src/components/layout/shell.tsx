@@ -19,7 +19,7 @@ export function Shell({ session, children }: { session: Session; children: React
   const projectSections: Record<string, string> = {
     documents: "Sources",
     requirements: "Agreed scope",
-    analysis: "Change reviews",
+    analysis: "Change requests",
     evidence: "Delivery",
     integrations: "Source connections",
     github: "GitHub evidence",
@@ -29,7 +29,7 @@ export function Shell({ session, children }: { session: Session; children: React
     recovery: "Recovery",
     scenarios: "Scenarios",
     tasks: "Planning",
-    approvals: "Project approvals",
+    approvals: "Review queue",
     activity: "Project activity",
     assistant: "Project assistant",
     "evaluation-lab": "Evaluation Lab",
@@ -86,7 +86,7 @@ export function Shell({ session, children }: { session: Session; children: React
         <div className="sidebar-nav-group">
           <Link className={`nav-item ${pathname === "/dashboard" ? "active" : ""}`} aria-current={pathname === "/dashboard" ? "page" : undefined} href="/dashboard" onClick={closeMobileNav}><LayoutGrid size={18} /> Home</Link>
           <Link className={`nav-item ${pathname.startsWith("/projects") ? "active" : ""}`} aria-current={pathname.startsWith("/projects") ? "page" : undefined} href="/projects" onClick={closeMobileNav}><LayoutGrid size={18} /> Projects</Link>
-          {canReview && <Link className={`nav-item ${pathname === "/approvals" ? "active" : ""}`} aria-current={pathname === "/approvals" ? "page" : undefined} href="/approvals" onClick={closeMobileNav}><ShieldCheck size={18} /> Reviews</Link>}
+          {canReview && <Link className={`nav-item ${pathname === "/approvals" ? "active" : ""}`} aria-current={pathname === "/approvals" ? "page" : undefined} href="/approvals" onClick={closeMobileNav}><ShieldCheck size={18} /> Review queue</Link>}
           <Link className={`nav-item ${pathname === "/reports" ? "active" : ""}`} aria-current={pathname === "/reports" ? "page" : undefined} href="/reports" onClick={closeMobileNav}><FileText size={18} /> Reports</Link>
         </div>
         {(isAdmin || isLead) && <details className="sidebar-nav-group sidebar-nav-disclosure" open={isAdministrationRoute}>

@@ -1,6 +1,8 @@
+import logging
 from unittest.mock import Mock
 from urllib.parse import parse_qs, urlsplit
 
+import httpx
 import pytest
 from app.config import get_settings
 from app.domains.integrations import integration_oauth
@@ -52,7 +54,7 @@ def connect(client, project_id, provider, monkeypatch):
     monkeypatch.setattr(
         integration_oauth,
         "exchange",
-        lambda *args: {
+        lambda *args, **kwargs: {
             "access_token": "synthetic-access",
             "refresh_token": "synthetic-refresh",
             "expires_at": 9999999999,
@@ -98,6 +100,45 @@ def test_oauth_cannot_be_completed_by_another_session(client, login, configured)
         client.get(f"/api/v1/integrations/jira/callback?state={state}&code=fake").status_code == 400
     )
     assert client.get(f"/api/v1/projects/{project_id}/integrations").status_code == 404
+
+
+def test_oauth_exchange_failure_logs_only_safe_context(
+    client, login, configured, monkeypatch, caplog
+):
+    project_id = project(client, login)
+    response = client.post(
+        f"/api/v1/projects/{project_id}/integrations/drive/authorize",
+        json={"share_selected_copies_with_project": True},
+    )
+    state = parse_qs(urlsplit(response.json()["url"]).query)["state"][0]
+
+    class FailingClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def post(self, *args, **kwargs):
+            request = httpx.Request("POST", "https://oauth2.googleapis.com/token")
+            raise httpx.ConnectError("synthetic-secret", request=request)
+
+    monkeypatch.setattr(integration_oauth.httpx, "Client", FailingClient)
+    with caplog.at_level(logging.WARNING, logger="app.integration_oauth"):
+        callback = client.get(
+            f"/api/v1/integrations/drive/callback?state={state}&code=synthetic-code"
+        )
+
+    request_id = callback.headers["x-request-id"]
+    assert callback.status_code == 400
+    assert "oauth_token_exchange_failed provider=drive" in caplog.text
+    assert f"request_id={request_id}" in caplog.text
+    assert "failure_type=ConnectError" in caplog.text
+    assert "synthetic-secret" not in caplog.text
+    assert "synthetic-code" not in caplog.text
 
 
 def test_jira_sync_is_idempotent_and_done_is_not_verified_delivery(

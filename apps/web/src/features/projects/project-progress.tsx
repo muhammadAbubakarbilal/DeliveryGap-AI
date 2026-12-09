@@ -13,12 +13,14 @@ type ProgressData = {
   readiness: Readiness;
   baseline?: Schemas["BaselineOut"];
   overview: Schemas["OverviewOut"] | null;
+  analyses: Schemas["AnalysisOut"][];
+  analysisDetailsError: string;
   risks: Schemas["RiskOut"][];
   reports: Schemas["OperationOut"][];
   connections: Connection[];
   sourceDetailsError: string;
 };
-type StageStatus = "Done" | "In progress" | "Needs review" | "Needs attention" | "Ready to publish" | "Not started" | "When needed";
+type StageStatus = "Done" | "Processing" | "Awaiting review" | "Needs attention" | "Ready to publish" | "Draft" | "When needed";
 type WorkflowStep = { label: string; status: StageStatus; href: string; note: string };
 type NextAction = { title: string; text: string; path: string; action: string; owner: string };
 
@@ -46,7 +48,7 @@ function operationHref(kind: string) {
 
 function statusClass(status: StageStatus) {
   return status === "Done" ? "workflow-status is-done"
-    : status === "Needs attention" || status === "Needs review" ? "workflow-status needs-attention"
+    : status === "Needs attention" || status === "Awaiting review" ? "workflow-status needs-attention"
     : status === "Ready to publish" ? "workflow-status is-ready"
     : "workflow-status";
 }
@@ -65,6 +67,9 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
         const readinessP = api<Readiness>(`${base}/readiness`, options);
         const baselinesP = api<Schemas["BaselineOut"][]>(`${base}/baselines`, options);
         const reportsP = api<Schemas["OperationOut"][]>(`${base}/operations?kind=report`, options);
+        const analysisDetailsP = api<Schemas["AnalysisOut"][]>(`${base}/analysis?page=1`, options)
+          .then(analyses => ({ analyses, error: "" }))
+          .catch(error => ({ analyses: [] as Schemas["AnalysisOut"][], error: message(error) }));
         const connectionsP = api<Connection[]>(`${base}/integrations`, options)
           .then(connections => ({ connections, error: "" }))
           .catch(error => ({ connections: [] as Connection[], error: message(error) }));
@@ -82,11 +87,12 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
           : Promise.resolve([] as Schemas["RiskOut"][]);
 
         // Collect everything — overview/risks started before readiness settled.
-        const [independentReads, connectionDetails, overview, risks] = await Promise.all([
+        const [independentReads, connectionDetails, overview, risks, analysisDetails] = await Promise.all([
           independentReadsP,
           connectionsP,
           overviewP,
           risksP,
+          analysisDetailsP,
         ]);
         const [readinessResult, reportsResult] = independentReads;
         if (readinessResult.status === "rejected") throw readinessResult.reason;
@@ -97,6 +103,8 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
             readiness,
             baseline,
             overview,
+            analyses: analysisDetails.analyses,
+            analysisDetailsError: analysisDetails.error,
             risks,
             reports: reportsResult.value,
             connections: connectionDetails.connections,
@@ -135,33 +143,33 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
       && Boolean(integration.last_sync_at),
   );
   const sourcesStatus: StageStatus = sourceNeedsAttention ? "Needs attention"
-    : readiness.document_count === 0 && !assignedIntegrations.length ? "Not started"
-    : sourceInProgress ? "In progress"
+    : readiness.document_count === 0 && !assignedIntegrations.length ? "Draft"
+    : sourceInProgress ? "Processing"
     : readiness.document_count > 0 && readiness.ready_documents === readiness.document_count ? "Done"
     : assignedSourcesReady ? "Done"
     : readiness.document_count > 0 ? "Needs attention"
-    : "In progress";
-  const requirementsStatus: StageStatus = !readiness.requirement_count ? "Not started"
+    : "Processing";
+  const requirementsStatus: StageStatus = !readiness.requirement_count ? "Draft"
     : rejected > 0 ? "Needs attention"
-    : drafts > 0 ? "Needs review"
+    : drafts > 0 ? "Awaiting review"
     : "Done";
   const approvedForBaseline = approvedRequirements > 0;
   const baselineStatus: StageStatus = data.baseline ? "Done"
     : approvedForBaseline ? "Ready to publish"
     : rejected > 0 ? "Needs attention"
-    : drafts > 0 ? "Needs review"
-    : "Not started";
+    : drafts > 0 ? "Awaiting review"
+    : "Draft";
   const latestReport = [...data.reports].sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
-  const reportStatus: StageStatus = !latestReport ? "Not started"
+  const reportStatus: StageStatus = !latestReport ? "Draft"
     : latestReport.status === "succeeded" ? "Done"
-    : ["queued", "running"].includes(latestReport.status) ? "In progress"
+    : ["queued", "running"].includes(latestReport.status) ? "Processing"
     : "Needs attention";
   const overview = data.overview;
-  const evidenceStatus: StageStatus = !data.baseline ? "Not started"
-    : !overview ? "In progress"
+  const evidenceStatus: StageStatus = !data.baseline ? "Draft"
+    : !overview ? "Processing"
     : overview.missing_current_evidence === 0 && overview.stale_links === 0 ? "Done"
-    : overview.accepted_current_evidence > 0 ? "In progress"
-    : "Not started";
+    : overview.accepted_current_evidence > 0 ? "Processing"
+    : "Draft";
 
   const steps: WorkflowStep[] = [
     {
@@ -187,7 +195,7 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
       label: "Publish the agreed scope",
       status: baselineStatus,
       href: "requirements#baselines",
-      note: data.baseline ? `Baseline B${data.baseline.number} is the approved reference for reviews.`
+      note: data.baseline ? `Approved scope version ${data.baseline.number} is the reference for reviews.`
         : approvedForBaseline ? "A lead can publish selected approved revisions; other drafts can remain under review."
         : "A project lead publishes approved requirement revisions as the scope reference.",
     },
@@ -219,9 +227,9 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
     : readiness.attention_documents > 0
     ? { title: "Check a source that needs attention", text: "Open the source list to retry processing or add a readable copy.", path: "documents", action: "Check sources", owner: readOnly ? "Project member or lead" : "You or a project member" }
     : !readiness.document_count && !assignedIntegrations.length
-      ? isSuperAdmin
-        ? { title: "Assign project evidence sources", text: "Connect an authorized Jira or Drive account and choose which external sources this project may use.", path: "integrations", action: "Configure sources", owner: "Super Admin" }
-        : { title: "Waiting for a Super Admin to assign sources", text: "External source access is managed centrally. You can still add a project-owned brief while source access is being configured.", path: "integrations", action: "View source status", owner: "Super Admin" }
+      ? readOnly
+        ? { title: "Waiting for a project member to add sources", text: "A project member can upload the agreed brief. External source connections are managed separately.", path: "documents", action: "View sources", owner: "Project member or lead" }
+        : { title: "Add your project brief", text: "Upload the agreed brief or enter its text. External source connections can be configured later.", path: "documents", action: "Add a project document", owner: "You or a project member" }
       : readiness.active_syncs > 0
         ? { title: "Assigned sources are synchronizing", text: "The current sync is in progress. Imported records will remain read-only and will not approve scope or confirm delivery.", path: "integrations", action: "View sync status", owner: "Project team" }
       : assignedIntegrations.some(integration =>
@@ -241,9 +249,9 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
         ? { title: canReview ? "Publish the agreed scope" : "Awaiting baseline publication", text: canReview ? "Choose the approved requirement revisions that the team has agreed to deliver. Other drafts can remain under review." : "A project lead or Super Admin must select approved revisions and publish the baseline. You can inspect the requirements while awaiting approval.", path: "requirements#baselines", action: canReview ? "Prepare the scope" : "View approved requirements", owner: canReview ? "You (project lead)" : "Project lead or Super Admin" }
       : !readiness.document_count && !data.baseline
       ? { title: "Add your project brief", text: "Upload the agreed scope or paste its text. This becomes the source for your requirements.", path: "documents", action: "Add first source", owner: readOnly ? "Project member or lead" : "You or a project member" }
-      : sourcesStatus === "In progress"
+      : sourcesStatus === "Processing"
         ? { title: "Sources are being prepared", text: "Once processing finishes, use the readable source passages to create requirements.", path: "documents", action: "Check sources", owner: "Project team" }
-        : !data.baseline && (requirementsStatus === "Needs attention" || requirementsStatus === "Needs review" || requirementsStatus === "Not started")
+        : !data.baseline && (requirementsStatus === "Needs attention" || requirementsStatus === "Awaiting review" || requirementsStatus === "Draft")
           ? { title: readiness.requirement_count ? "Review requirement drafts" : "Create requirements from your sources", text: readiness.requirement_count ? "Resolve drafts and revisions before publishing the agreed scope." : "Create source-backed requirements, then ask a project lead to review them.", path: "requirements", action: readiness.requirement_count ? "Review requirements" : "Create requirements", owner: readiness.requirement_count && !canReview ? "Project lead" : "You or a project member" }
           : evidenceStatus !== "Done"
                 ? { title: "Check delivery evidence", text: "Review what has been linked to the agreed scope. Gaps are a prompt to investigate, not proof that work is missing.", path: "evidence#traceability", action: "Review evidence", owner: readOnly ? "Project member or lead" : "You or a project member" }
@@ -287,7 +295,6 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
         <h2>{next.title}</h2><p>{next.text}</p>
         <p><strong>Next step owner:</strong> {next.owner}</p>
         {readOnly && <small>You can inspect this work. A project lead or Super Admin must approve changes.</small>}
-        {!readiness.document_count && !isSuperAdmin && !readOnly && <small><Link href={`${base}/documents`}>Upload a project-owned source now</Link></small>}
       </div>
       <Link className="workflow-action" href={`${base}/${next.path}`}>{readOnly ? "View next step" : next.action} →</Link>
     </div>
@@ -310,7 +317,7 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
     <div className="project-health-grid" aria-label="Project status summary">
       <Link href={`${base}/requirements#baselines`}>
         <span className="project-health-label">Agreed scope</span>
-        <strong>{data.baseline ? `Confirmed · V${data.baseline.number}` : "Not confirmed yet"}</strong>
+        <strong>{data.baseline ? `Approved · Version ${data.baseline.number}` : "Not confirmed yet"}</strong>
         <small>{data.baseline ? `${data.baseline.items.length} approved requirements` : `${approvedRequirements} requirements ready to review`}</small>
       </Link>
       <Link href={`${base}/evidence#traceability`}>
@@ -322,11 +329,41 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
         </div>}
       </Link>
       <Link href={`${base}/analysis#findings`}>
-        <span className="project-health-label">Change reviews</span>
+        <span className="project-health-label">Change requests</span>
         <strong>{overview ? `${overview.pending_findings} awaiting review` : "Available after scope is confirmed"}</strong>
         <small>{overview?.pending_findings ? "Proposals need a decision; they do not change the agreed scope." : overview ? "No proposals are waiting for review." : "Compare requests with the agreed scope after publication."}</small>
       </Link>
     </div>
+    <section className="panel recent-change-requests" aria-labelledby="recent-change-requests-heading">
+      <div className="section-heading">
+        <div><h2 id="recent-change-requests-heading">Recent change requests</h2><p className="subtle">Original requests and their current review state.</p></div>
+        <Link href={`${base}/analysis`}>Open change requests →</Link>
+      </div>
+      {data.analysisDetailsError && <p role="status">Recent change requests could not be loaded: {data.analysisDetailsError}</p>}
+      {!data.analysisDetailsError && !data.analyses.length && <p>No change requests have been recorded yet. <Link href={`${base}/analysis`}>Create the first request</Link>.</p>}
+      {data.analyses.slice(0, 3).map(run => {
+        const pending = run.findings.filter(finding => finding.review_status === "pending").length;
+        const status = pending
+          ? `${pending} awaiting review`
+          : run.outcome === "partial"
+            ? "Partially completed"
+            : run.outcome === "no_actionable_requests"
+              ? "No changes proposed"
+              : run.findings.length
+                ? "Reviewed"
+                : "Analysis saved";
+        const label = run.provider === "fixture" ? "Synthetic demonstration data"
+          : run.provider === "manual" ? "Team-recorded proposal"
+          : "AI-assisted analysis";
+        const request = run.input_text?.trim() || "Request text unavailable";
+        return <article className="recent-change-request" key={run.id}>
+          <div><strong>{request.length > 180 ? `${request.slice(0, 177)}…` : request}</strong>
+            <p>{label} · {new Date(run.created_at).toLocaleString()} · {run.findings.length} {run.findings.length === 1 ? "finding" : "findings"}</p>
+          </div>
+          <span className={`badge ${pending ? "" : "green"}`}>{status}</span>
+        </article>;
+      })}
+    </section>
     <section className="panel" aria-labelledby="project-source-status-heading">
       <div className="section-heading">
         <div><h2 id="project-source-status-heading">Assigned source status</h2><p className="subtle">Only sources assigned to this project are shown here. Super Admins control connections and assignments.</p></div>
@@ -437,8 +474,8 @@ export function ProjectProgress({ projectId, projectStatus, readOnly, isSuperAdm
           </li>)}
         </ol>
         <div className="optional-change-review">
-          <div><span className="workflow-status">{overview && overview.pending_findings > 0 ? "Needs review" : "When needed"}</span><strong>Review a new client request</strong><small>{overview && overview.pending_findings > 0 ? `${overview.pending_findings} proposals are waiting for a decision.` : "This step is optional until a new request arrives. Confirming a proposal does not change the agreed scope."}</small></div>
-          <Link href={`${base}/analysis${overview && overview.pending_findings > 0 ? "#findings" : ""}`}>{overview && overview.pending_findings > 0 ? "Review proposals" : "Open change reviews"} →</Link>
+          <div><span className="workflow-status">{overview && overview.pending_findings > 0 ? "Awaiting review" : "When needed"}</span><strong>Review a new client request</strong><small>{overview && overview.pending_findings > 0 ? `${overview.pending_findings} proposals are waiting for a decision.` : "This step is optional until a new request arrives. Confirming a proposal does not change the agreed scope."}</small></div>
+          <Link href={`${base}/analysis${overview && overview.pending_findings > 0 ? "#findings" : ""}`}>{overview && overview.pending_findings > 0 ? "Review proposals" : "Open change requests"} →</Link>
         </div>
         {remaining.length === 0 && <p className="subtle">No core review items are currently outstanding. Revisit the checklist when the scope or evidence changes.</p>}
         {readOnly && <p className="subtle">Your role is read-only. Ask a project lead or Super Admin to complete actions that need approval.</p>}

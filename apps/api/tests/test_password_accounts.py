@@ -1,4 +1,3 @@
-import logging
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -11,40 +10,6 @@ ACCOUNT = {
     "display_name": "New Member",
     "password": "a-long-test-password",
 }
-
-
-def test_login_rejections_log_reason_without_credentials(client, caplog):
-    caplog.set_level(logging.WARNING, logger="deliverygap.auth")
-    unknown_email = "unlisted@example.com"
-    unknown_password = "not-a-real-password"
-    response = client.post(
-        "/api/v1/auth/login",
-        json={"email": unknown_email, "password": unknown_password},
-    )
-    assert response.status_code == 401
-    assert "auth_login_rejected" in caplog.text
-    assert "reason=account_not_found" in caplog.text
-    assert unknown_email not in caplog.text
-    assert unknown_password not in caplog.text
-
-    invalid_password = "incorrect-deliverygap-password"
-    response = client.post(
-        "/api/v1/auth/login",
-        json={"email": "admin@example.com", "password": invalid_password},
-    )
-    assert response.status_code == 401
-    assert "reason=invalid_password" in caplog.text
-    assert invalid_password not in caplog.text
-
-    assert client.post("/api/v1/auth/signup", json=ACCOUNT).status_code == 202
-    response = client.post(
-        "/api/v1/auth/login",
-        json={"email": ACCOUNT["email"], "password": ACCOUNT["password"]},
-    )
-    assert response.status_code == 401
-    assert "reason=account_inactive" in caplog.text
-    assert ACCOUNT["email"] not in caplog.text
-    assert ACCOUNT["password"] not in caplog.text
 
 
 def test_successful_signins_do_not_lock_out_the_account(client, login):

@@ -24,7 +24,9 @@ for (const role of ["lead", "member", "reviewer"] as const) {
     })).status()).toBe(201);
     const member = await login("reviewer@example.com");
     await page.goto(base);
-    await expect(page.getByRole("heading", { name: "Waiting for a Super Admin to assign sources" })).toBeVisible();
+    await expect(page.getByRole("heading", {
+      name: role === "reviewer" ? "Waiting for a project member to add sources" : "Add your project brief",
+    })).toBeVisible();
     await page.goto(`${base}/integrations`);
     await expect(page.getByText(/Only a workspace Super Admin can connect/)).toBeVisible();
     await expect(page.getByRole("button", { name: /Connect Jira|Connect Google Drive|Browse Jira|Browse Drive/ })).toHaveCount(0);
@@ -143,7 +145,9 @@ for (const role of ["lead", "member", "reviewer"] as const) {
     await page.goto(`${base}/analysis`);
     await expect(page.getByRole("heading", { name: "Decisions needing review" })).toBeVisible();
     await expect(page.getByText("What was requested", { exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Review decision distribution" })).toContainText("Pending");
+    const changeStatus = page.getByRole("region", { name: "Change review status" });
+    await expect(changeStatus).toContainText("Pending decisions");
+    await expect(changeStatus).toContainText("Finding proposals");
     await expect(page.getByRole("button", { name: "Confirm proposal", exact: true })).toHaveCount(role === "lead" ? 1 : 0);
     if (role !== "lead") await expect(page.getByText(/A project lead or Super Admin must record this decision/)).toBeVisible();
     await page.setViewportSize({ width: 390, height: 844 });

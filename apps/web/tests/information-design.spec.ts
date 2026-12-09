@@ -33,8 +33,8 @@ test("first-time guidance and project sections stay readable on mobile", async (
   await page.getByRole("link").filter({ has: page.getByRole("heading", { name: title, exact: true }) }).click();
   await expect(page).toHaveURL(/\/projects\/[^/]+$/);
   const projectPath = new URL(page.url()).pathname;
-  await expect(page.getByRole("heading", { name: "Assign project evidence sources" })).toBeVisible();
-  await expect(page.getByText("Not started", { exact: true })).toHaveCount(5);
+  await expect(page.getByRole("heading", { name: "Add your project brief" })).toBeVisible();
+  await expect(page.getByText("Draft", { exact: true })).toHaveCount(5);
   const captures = path.resolve(__dirname, "../../../.cache/information-design");
   await mkdir(captures, { recursive: true });
   await page.screenshot({ path: path.join(captures, "overview-desktop.png"), fullPage: true });

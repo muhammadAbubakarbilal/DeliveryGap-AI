@@ -17,7 +17,7 @@ def install(storage):
     settings.integration_encryption_key = Fernet.generate_key().decode()
     settings.jira_oauth_client_id = settings.google_oauth_client_id = "browser-fixture"
     settings.jira_oauth_client_secret = settings.google_oauth_client_secret = "not-a-real-secret"
-    integration_oauth.exchange = lambda *_args: {
+    integration_oauth.exchange = lambda *_args, **_kwargs: {
         "access_token": "synthetic-token",
         "refresh_token": "synthetic-refresh",
         "expires_at": 9999999999,

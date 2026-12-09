@@ -112,15 +112,15 @@ export function EvidenceWorkspace({ projectId }: { projectId: string }) {
     <div className="page-heading"><div><div className="eyebrow">DELIVERY REVIEW</div><h1>Delivery evidence</h1><p>Record delivery work and confirm which agreed requirements it supports.</p></div></div>
     {project && <>
       <section className="delivery-status-grid" aria-label="Delivery status">
-        <div><span>Published baseline</span><strong>{baseline ? `B${baseline.number}` : "Not selected"}</strong></div>
+        <div><span>Approved scope version</span><strong>{baseline ? `Version ${baseline.number}` : "Not selected"}</strong></div>
         <div><span>Accepted current evidence</span><strong>{overview?.accepted_current_evidence ?? "—"}</strong></div>
         <div><span>Missing evidence</span><strong>{overview?.missing_current_evidence ?? "—"}</strong></div>
         <div><span>Changed evidence</span><strong>{overview?.stale_links ?? "—"}</strong></div>
       </section>
       <div id="delivery-baseline" className="delivery-baseline-select">
-        <label htmlFor="traceability-baseline">Published baseline</label>
+        <label htmlFor="traceability-baseline">Approved scope version</label>
         <select id="traceability-baseline" value={baselineId} onChange={e => { if (e.target.value !== baselineId) { setOverview(null); setBaselineId(e.target.value); setMatrixScope(""); setSelectedLinks({}); } }}>
-          <option value="">Select a baseline</option>{baselines.map(b => <option key={b.id} value={b.id}>B{b.number}</option>)}
+          <option value="">Select an approved scope version</option>{baselines.map(b => <option key={b.id} value={b.id}>Version {b.number}</option>)}
         </select>
       </div>
       <section className="delivery-next-action" aria-label="Recommended next action">
@@ -140,7 +140,7 @@ export function EvidenceWorkspace({ projectId }: { projectId: string }) {
         {canReview && <label className="source-toggle"><input type="checkbox" name="accept" /> Accept this link when saving</label>}
         <button className="primary" disabled={busy}>Link evidence</button>
       </form>}
-      {baseline && matrixScope !== `${baselineId}:${coverage}` && !error && <p role="status">Loading evidence for B{baseline.number}…</p>}
+      {baseline && matrixScope !== `${baselineId}:${coverage}` && !error && <p role="status">Loading evidence for scope version {baseline.number}…</p>}
       {baseline && matrixScope === `${baselineId}:${coverage}` && !matrix.length && <p>No requirements match this coverage filter. Choose All requirements to inspect the full agreement.</p>}
       {baseline && visibleMatrix.map(row => <section key={row.requirement_version_id}><h3>{baseline.items.find(i => i.requirement_version_id === row.requirement_version_id)?.requirement_code}</h3>
         {!row.links.length && <p>No linked evidence recorded.</p>}

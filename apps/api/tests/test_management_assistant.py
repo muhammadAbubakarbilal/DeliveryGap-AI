@@ -234,6 +234,7 @@ def test_worker_returns_exact_scoped_citations_and_does_not_change_project_data(
             == project["id"]
         )
         assert operation.result["provider_observations"][0]["status"] == 200
+        assert operation.result["stage_timings_ms"]["completion"] >= 0
         assert current_project.name == project["name"]
         assert current_project.revision == 1
         assert db.scalar(select(func.count()).select_from(Finding)) == 0

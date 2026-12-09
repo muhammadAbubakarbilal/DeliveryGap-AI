@@ -18,9 +18,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       headers: { Cookie: request.headers.get("cookie") ?? "" },
       redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(30_000),
     });
-    const responseHeaders = new Headers(headers);
     const location = upstream.headers.get("location");
-    if (location?.startsWith("/projects/")) responseHeaders.set("Location", location);
+    if (location?.startsWith("/projects/")) {
+      const redirectHeaders = new Headers(headers);
+      const redirectUrl = new URL(location, request.url);
+      redirectUrl.searchParams.set("connected", provider);
+      redirectHeaders.set("Location", redirectUrl.toString());
+      return new Response(null, { status: 303, headers: redirectHeaders });
+    }
+    console.error("integration_callback_upstream", {
+      provider,
+      status: upstream.status,
+      hasLocation: Boolean(location),
+    });
+    const responseHeaders = new Headers(headers);
     responseHeaders.set("Content-Type", upstream.headers.get("content-type") ?? "application/json");
     return new Response(await upstream.text(), { status: upstream.status, headers: responseHeaders });
   } catch {

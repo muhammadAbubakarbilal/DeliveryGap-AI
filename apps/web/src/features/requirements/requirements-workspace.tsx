@@ -32,6 +32,7 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
   const session = useSession();
   const [project, setProject] = useState<Project | null>(null);
   const [requirements, setRequirements] = useState<Page | null>(null);
+  const [collectionOpen, setCollectionOpen] = useState(false);
   const [baselines, setBaselines] = useState<Baseline[]>([]);
   const [page, setPage] = useState(1);
   const [baselinePage, setBaselinePage] = useState(1);
@@ -54,6 +55,7 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
   const [qualityRetryAllowed, setQualityRetryAllowed] = useState(false);
   const [qualitySelected, setQualitySelected] = useState<Record<string, boolean>>({});
   const command = useRef<{ signature: string; key: string } | null>(null);
+  const collectionProjectId = useRef<string | null>(null);
   const base = `/projects/${projectId}`;
   const canWrite = project?.status === "active" && (session.user.is_admin || project.role === "lead" || project.role === "member");
   const canReview = canWrite && (session.user.is_admin || project?.role === "lead");
@@ -63,10 +65,16 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       api<Project>(base, { signal: controller.signal }),
       api<Page>(`${base}/requirements?page=${page}`, { signal: controller.signal }),
       api<Baseline[]>(`${base}/baselines?page=${baselinePage}`, { signal: controller.signal }),
-    ]).then(([p, r, b]) => { setProject(p); setRequirements(r); setBaselines(b); })
+    ]).then(([p, r, b]) => {
+      setProject(p); setRequirements(r); setBaselines(b);
+      if (collectionProjectId.current !== projectId) {
+        collectionProjectId.current = projectId;
+        setCollectionOpen(r.total === 0);
+      }
+    })
       .catch(e => { if (!controller.signal.aborted) setError(message(e)); });
     return () => controller.abort();
-  }, [base, page, baselinePage, refresh]);
+  }, [base, page, baselinePage, refresh, projectId]);
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -232,26 +240,31 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       && !latestBaseline.items.some(item => item.requirement_version_id === currentVersion.id);
   }).length ?? 0;
   const nextAction = !requirements
-    ? { title: "Checking project scope", text: "Loading the requirements and published baseline.", href: "#requirements-list", label: "View requirements" }
+    ? { title: "Checking project scope", text: "Loading the requirements and approved scope version.", href: "#requirements-list", label: "View requirements" }
     : requirements.total === 0
       ? { title: canWrite ? "Add the first requirement" : "Waiting for the first requirement", text: "Start from an approved source or enter a clear project obligation manually.", href: "#collect-requirements", label: canWrite ? "Add a requirement" : "View collection options" }
       : draftCount > 0
         ? { title: canReview ? `Review ${draftCount} ${draftCount === 1 ? "draft" : "drafts"}` : "Drafts await lead review", text: needsSourceCount > 0 ? `${needsSourceCount} draft${needsSourceCount === 1 ? " needs" : "s need"} source evidence before approval.` : "Review the wording and source evidence before a lead approves it.", href: "#requirements-list", label: canReview ? "Review drafts" : "View drafts" }
         : approvedCount > 0 && (!latestBaseline || approvedPendingCount > 0)
-          ? { title: canReview ? "Publish the agreed baseline" : "Waiting for baseline publication", text: approvedPendingCount > 0 ? `${approvedPendingCount} approved ${approvedPendingCount === 1 ? "revision is" : "revisions are"} not included in the current baseline.` : "Approved requirements are ready to become the agreed scope.", href: "#publish-scope", label: canReview ? "Select and publish" : "View approved scope" }
+          ? { title: canReview ? "Publish the agreed scope" : "Waiting for scope approval", text: approvedPendingCount > 0 ? `${approvedPendingCount} approved ${approvedPendingCount === 1 ? "revision is" : "revisions are"} not included in the current scope version.` : "Approved requirements are ready to become the agreed scope.", href: "#publish-scope", label: canReview ? "Select and publish" : "View approved scope" }
           : latestBaseline
-            ? { title: "Agreed scope is published", text: `Baseline B${latestBaseline.number} is the current saved agreement for this project.`, href: "#baselines", label: "View published baseline" }
+            ? { title: "Agreed scope is published", text: `Approved scope version ${latestBaseline.number} is the current saved agreement for this project.`, href: "#baselines", label: "View approved scope" }
             : { title: "Check or add requirements", text: "The project has requirements, but no draft or approved revision is ready for the next step.", href: "#requirements-list", label: "View requirements" };
   return <>
-    <div className="page-heading"><div><div className="eyebrow">AGREED SCOPE</div><h1>Requirements</h1><p>Collect requirements, review drafts, and publish the agreed project scope.</p></div>
+    <div className="page-heading"><div><div className="eyebrow">AGREED SCOPE</div><h1>Agreed scope</h1><p>Use project documents to draft requirements, review their evidence, and publish the agreement.</p></div>
       {canWrite && <button className="primary" disabled={busy} onClick={() => { setEditing(null); setShowForm(true); }}>Create draft</button>}</div>
     {error && <div role="alert" className="alert">{error} <button onClick={() => { setError(""); setRefresh(n => n + 1); }}>Refresh</button></div>}
-    {notice && <p role="status" className="success"><span>{notice}</span>{notice === "Baseline published." && <> Future analyses can compare requests with this saved scope. <Link href={`${base}/analysis`}>Analyze a change request</Link></>}</p>}
+    {notice && <p role="status" className="success"><span>{notice}</span>{notice === "Approved scope published." && <> Future reviews can compare requests with this saved scope. <Link href={`${base}/analysis`}>Review a change request</Link></>}</p>}
     {!requirements && !error && <p role="status">Loading requirements…</p>}
     {project && <>
+      <ol className="scope-workflow-steps" aria-label="Agreed scope workflow">
+        <li><span>1</span><div><strong>Project documents</strong><Link href={`${base}/documents`}>Add or inspect sources</Link></div></li>
+        <li><span>2</span><div><strong>Requirements</strong><a href="#collect-requirements">Extract or write drafts</a></div></li>
+        <li><span>3</span><div><strong>Approved scope</strong><a href={canReview ? "#publish-scope" : "#baselines"}>Review and publish</a></div></li>
+      </ol>
       <section className="scope-status-grid" aria-label="Scope status">
-        <div><span>Published baseline</span><strong>{latestBaseline ? `B${latestBaseline.number}` : "Not published"}</strong></div>
-        <div><span>Need review</span><strong>{draftCount}</strong></div>
+        <div><span>Approved scope version</span><strong>{latestBaseline ? `Version ${latestBaseline.number}` : "Not published"}</strong></div>
+        <div><span>Awaiting review</span><strong>{draftCount}</strong></div>
         <div><span>Approved</span><strong>{approvedCount}</strong></div>
         <div><span>Rejected</span><strong>{rejectedCount}</strong></div>
       </section>
@@ -260,8 +273,8 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
         <a className="workflow-action" href={nextAction.href}>{nextAction.label} →</a>
       </section>
     </>}
-    {project && !canWrite && <p className="workflow-notice">You have view-only access here. A member can draft requirements; a lead approves them and publishes a baseline. Archived projects must be reactivated before changes.</p>}
-    {project && <details className="scope-tool-disclosure" id="collect-requirements">
+    {project && !canWrite && <p className="workflow-notice">You have view-only access here. A member can draft requirements; a lead approves them and publishes an approved scope version. Archived projects must be reactivated before changes.</p>}
+    {project && <details className="scope-tool-disclosure" id="collect-requirements" open={collectionOpen} onToggle={event => setCollectionOpen(event.currentTarget.open)}>
       <summary>Collect requirements</summary>
       <div>
         <RequirementExtraction projectId={projectId} canWrite={canWrite} canCancel={canReview} externalAiConsent={project.external_ai_consent === true} onComplete={() => setRefresh(n => n + 1)} />
@@ -269,14 +282,14 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
         <p className="subtle"><Link href={`${base}/documents`}>View approved project sources</Link></p>
       </div>
     </details>}
-    <details className="scope-tool-disclosure" open={qualityRunId ? true : undefined}>
-      <summary>AI quality checks</summary>
+    <details className="scope-tool-disclosure" id="quality-checks" open={qualityRunId ? true : undefined}>
+      <summary>Specialist tool: requirement quality checks</summary>
     <section className="panel" aria-labelledby="quality-heading">
       <div className="section-heading"><h2 id="quality-heading">Requirement quality</h2>
         <button className="primary" disabled={!canWrite || busy || !requirements?.total || !project?.external_ai_consent}
           onClick={() => void analyzeQuality()}>{busy ? "Queueing…" : Object.values(qualitySelected).some(Boolean) ? `Analyze ${Object.values(qualitySelected).filter(Boolean).length} selected` : "Analyze Requirement Quality"}</button>
       </div>
-      <p>AI reviews the current project requirements for ambiguity, missing or non-testable acceptance criteria, duplicates, contradictions, unclear roles, and missing business rules. It creates advisory findings only; it never edits requirements or approved baselines.</p>
+      <p>AI reviews the current project requirements for ambiguity, missing or non-testable acceptance criteria, duplicates, contradictions, unclear roles, and missing business rules. It creates advisory findings only; it never edits requirements or approved scope versions.</p>
       {canWrite && requirements?.total ? <p className="subtle"><button className="text-button" onClick={() => setQualitySelected({})}>Clear selection</button> — leave all unchecked to analyze every active requirement, or check specific requirements below to analyze a subset.</p> : null}
       {!project?.external_ai_consent && <p className="workflow-notice">Enable external AI processing in project settings before sending requirement context to the configured provider.</p>}
       {qualityLoading && !qualityRun && <p role="status">Loading quality analysis…</p>}
@@ -328,7 +341,7 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
     </section>
     </details>
     {showForm && <section className="panel"><h2>{editing ? `Revise ${editing.code}` : "New requirement draft"}</h2>
-      <p>Edits create a new draft revision. Published baselines retain their original revisions.</p>
+      <p>Edits create a new draft revision. Approved scope versions retain their original revisions.</p>
       <form key={editing?.id ?? "new"} onSubmit={save} className="stack">
         <label>Title<input name="title" required maxLength={200} defaultValue={current?.title} /></label>
         <label>Requirement<textarea name="content" required maxLength={10000} defaultValue={current?.content} /></label>
@@ -341,7 +354,7 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
         <div><button className="primary" disabled={busy} type="submit">{busy ? "Saving…" : "Save draft"}</button> <button type="button" disabled={busy} onClick={() => setShowForm(false)}>Cancel</button></div>
       </form></section>}
     {transformAction && <section className="panel"><h2>{transformAction === "split" ? "Split requirement" : "Merge requirements"}</h2>
-      <p>Parent revisions are retained for existing baselines and marked superseded for future baselines. Every new draft must cite an exact source passage.</p>
+      <p>Parent revisions are retained in existing scope versions and marked superseded for future versions. Every new draft must cite an exact source passage.</p>
       <p>Parents: {transformParents.map(parent => parent.code).join(", ")}</p>
       <form className="stack" onSubmit={saveTransform}>
         {childIds.map((childId, index) => {
@@ -363,13 +376,13 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
           <button type="button" disabled={busy} onClick={() => { setTransformAction(null); setTransformParents([]); }}>Cancel</button></div>
       </form>
     </section>}
-    {requirements?.items.length === 0 && <section className="panel"><h2>What must this project deliver?</h2><p>Start with one testable obligation from your source, such as “Checkout accepts USD payments only.” Choose Create draft, select the supporting passage, and save it for a lead to review. A draft is not agreed scope until it is approved and included in a published baseline.</p></section>}
+    {requirements?.items.length === 0 && <section className="panel"><h2>What must this project deliver?</h2><p>Start with one testable obligation from your source, such as “Checkout accepts USD payments only.” Choose Create draft, select the supporting passage, and save it for a lead to review. A draft is not agreed scope until it is approved and included in an approved scope version.</p></section>}
     <section className="requirements-list-section" id="requirements-list" aria-labelledby="requirements-list-heading">
-      <div className="section-heading"><div><h2 id="requirements-list-heading">Requirements</h2><p className="subtle">{requirements?.total ?? 0} current requirements</p></div></div>
+      <div className="section-heading"><div><h2 id="requirements-list-heading">Agreed requirements</h2><p className="subtle">{requirements?.total ?? 0} current requirements</p></div></div>
     <div className="stack">{requirements?.items.map(requirement => {
       const currentVersion = requirement.versions.find(version => version.version_number === requirement.current_version);
       const statusLabel = requirement.status === "superseded" ? "Superseded"
-        : currentVersion?.status === "draft" ? "Needs review"
+        : currentVersion?.status === "draft" ? "Awaiting review"
         : currentVersion?.status === "approved" ? "Approved"
         : currentVersion?.status === "rejected" ? "Rejected"
         : "Active";
@@ -388,7 +401,7 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
         <p><strong>Type:</strong> {version.kind === "non_functional" ? "Non-functional" : "Functional"}</p>
         {version.acceptance_criteria && <p><strong>Acceptance criteria:</strong> {version.acceptance_criteria}</p>}
         {version.source_quote ? <QuotedPassage text={version.source_quote} sourceHref={sourceCitationHref(projectId, version)} /> : <p>Source evidence is required before approval.</p>}
-        {canReview && requirement.status === "active" && version.status === "approved" && <label><input type="checkbox" checked={selected[requirement.id] === version.id} onChange={e => setSelected(previous => { const next = { ...previous }; if (e.target.checked) next[requirement.id] = version.id; else delete next[requirement.id]; return next; })} /> Include this revision in the next baseline</label>}
+        {canReview && requirement.status === "active" && version.status === "approved" && <label><input type="checkbox" checked={selected[requirement.id] === version.id} onChange={e => setSelected(previous => { const next = { ...previous }; if (e.target.checked) next[requirement.id] = version.id; else delete next[requirement.id]; return next; })} /> Include this revision in the next approved scope version</label>}
         {canReview && version.status === "draft" && version.version_number === requirement.current_version && <div>
           <button disabled={busy || !version.source_quote} onClick={() => void mutate(`${base}/requirements/${requirement.id}/approve`, { expected_version: version.version_number }, `${requirement.code} approved.`)}>Approve</button>{" "}
           <button disabled={busy} onClick={() => void mutate(`${base}/requirements/${requirement.id}/reject`, { expected_version: version.version_number }, `${requirement.code} rejected.`)}>Reject</button>
@@ -404,11 +417,11 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
     })}</div>
     </section>
     {requirements && <nav aria-label="Requirement pages"><button disabled={page === 1 || busy} onClick={() => setPage(p => p - 1)}>Previous</button> Page {page} <button disabled={page * 25 >= requirements.total || busy} onClick={() => setPage(p => p + 1)}>Next</button></nav>}
-    {canReview && <section className="panel" id="publish-scope"><h2>Publish selected scope</h2><p>A baseline freezes the selected approved revisions as your agreed scope. Later edits create new drafts without changing this agreement.</p><p>{Object.keys(selected).length} approved revisions selected. Selections persist across pages; only one revision per requirement can be selected.</p>
-      <button className="primary" disabled={busy || !Object.keys(selected).length} onClick={async () => { if (await mutate(`${base}/baselines`, { requirement_version_ids: Object.values(selected).sort() }, "Baseline published.", true)) setSelected({}); }}>Publish baseline</button>
+    {canReview && <section className="panel" id="publish-scope"><h2>Publish approved scope</h2><p>This saves selected approved requirement revisions as the project’s agreed scope. Later edits create new drafts without changing this version.</p><p>{Object.keys(selected).length} approved revisions selected. Selections persist across pages; only one revision per requirement can be selected.</p>
+      <button className="primary" disabled={busy || !Object.keys(selected).length} onClick={async () => { if (await mutate(`${base}/baselines`, { requirement_version_ids: Object.values(selected).sort() }, "Approved scope published.", true)) setSelected({}); }}>Publish approved scope</button>
     </section>}
     {canReview && Object.keys(mergeSelected).length >= 2 && <section className="panel"><h2>Merge selected requirements</h2>
-      <p>{Object.values(mergeSelected).map(requirement => requirement.code).join(", ")} will become superseded; their historical baseline versions remain unchanged.</p>
+      <p>{Object.values(mergeSelected).map(requirement => requirement.code).join(", ")} will become superseded; their historical scope versions remain unchanged.</p>
       <button disabled={busy} onClick={() => {
         setTransformAction("merge");
         setTransformParents(Object.values(mergeSelected));
@@ -416,7 +429,7 @@ export function RequirementsWorkspace({ projectId }: { projectId: string }) {
       }}>Create merged draft</button>{" "}
       <button disabled={busy} onClick={() => setMergeSelected({})}>Clear merge selection</button>
     </section>}
-    <section className="panel" id="baselines"><h2>Published baselines</h2><p>A baseline is a saved agreement about what to build. B1 means Baseline 1. Use the same baseline when comparing changes and reviewing delivery evidence.</p><p>{canReview && <a className="text-button" href="#publish-scope">Prepare a new baseline</a>} <Link className="text-button" href={`${base}/analysis`}>Next: compare a change request</Link></p>{baselines.length ? baselines.map(b => <BaselineSummary key={b.id} projectId={projectId} baseline={b} />) : <p>No published baselines on this page. A lead must approve requirements, select the revisions to include, and choose Publish baseline.</p>}
+    <section className="panel" id="baselines"><h2>Approved scope versions</h2><p>Each version is a saved agreement. Later requirement edits do not change it, and change requests are compared with the same version.</p><p>{canReview && <a className="text-button" href="#publish-scope">Prepare a new version</a>} <Link className="text-button" href={`${base}/analysis`}>Next: review a change request</Link></p>{baselines.length ? baselines.map(b => <BaselineSummary key={b.id} projectId={projectId} baseline={b} showTechnicalReferences={canReview} />) : <p>No approved scope version yet. A project lead reviews requirements, selects the approved revisions, and publishes them here.</p>}
       <nav aria-label="Baseline pages"><button disabled={baselinePage === 1} onClick={() => setBaselinePage(p => p - 1)}>Previous</button> Page {baselinePage} <button disabled={baselines.length < 25} onClick={() => setBaselinePage(p => p + 1)}>Next</button></nav>
     </section>
   </>;

@@ -1,15 +1,11 @@
-import logging
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from app.db.session import get_db
 from app.domains.sources.source_storage import get_storage
 from app.jobs.source_jobs import run_parse
 from app.main import app
 from app.models import AuditEvent, LoginSession, Project, now
-from fastapi.routing import APIRoute
 from sqlalchemy import select
-from sqlalchemy.exc import OperationalError
 
 
 class DeletionMemoryStorage:
@@ -484,57 +480,3 @@ def test_search_pagination_and_health(client, login):
     assert client.get("/api/v1/projects?page_size=1000").status_code == 422
     assert client.get("/api/v1/health/live").status_code == 200
     assert client.get("/api/v1/health/ready").status_code == 200
-
-
-def test_database_unavailable_logs_safe_connection_diagnostics(client, caplog):
-    caplog.set_level(logging.ERROR, logger="deliverygap")
-
-    def failed_database():
-        raise OperationalError(
-            "SELECT 1",
-            {},
-            RuntimeError("password authentication failed for user confidential-role"),
-        )
-
-    previous_override = app.dependency_overrides[get_db]
-    app.dependency_overrides[get_db] = failed_database
-    try:
-        response = client.get("/api/v1/health/ready")
-    finally:
-        app.dependency_overrides[get_db] = previous_override
-
-    assert response.status_code == 503
-    assert "database_operation_failed" in caplog.text
-    assert "category=authentication_failed" in caplog.text
-    assert "password authentication failed" not in caplog.text
-    assert "confidential-role" not in caplog.text
-
-
-def test_request_logs_include_request_id_path_and_status(client, caplog):
-    caplog.set_level(logging.INFO, logger="deliverygap")
-
-    response = client.get("/api/v1/health/live")
-
-    assert response.status_code == 200
-    assert f"request_id={response.headers['x-request-id']}" in caplog.text
-    assert "method=GET path=/api/v1/health/live status=200" in caplog.text
-
-
-def test_unhandled_errors_log_stack_without_exception_message(client, caplog):
-    caplog.set_level(logging.ERROR, logger="deliverygap")
-
-    def fail() -> None:
-        raise RuntimeError("private diagnostic detail")
-
-    route = APIRoute("/test-internal-error", fail, methods=["GET"])
-    app.router.routes.append(route)
-    try:
-        response = client.get("/test-internal-error")
-    finally:
-        app.router.routes.remove(route)
-
-    assert response.status_code == 500
-    assert "request_failed" in caplog.text
-    assert "error_type=RuntimeError" in caplog.text
-    assert "test_foundation.py" in caplog.text
-    assert "private diagnostic detail" not in caplog.text

@@ -44,7 +44,7 @@ test("requirement quality review and AI executive report persist, reload, and re
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText("Draft saved for review.", { exact: true })).toBeVisible();
 
-  await page.getByText("AI quality checks", { exact: true }).click();
+  await page.getByText("Specialist tool: requirement quality checks", { exact: true }).click();
   await page.getByRole("button", { name: "Analyze Requirement Quality", exact: true }).click();
   await expect(page.getByText("Requirement quality analysis queued.", { exact: true })).toBeVisible();
   const finding = page.getByText("The requirement does not specify an observable acceptance check.", { exact: true });
@@ -65,23 +65,23 @@ test("requirement quality review and AI executive report persist, reload, and re
   await expect(page.getByText("medium · accepted", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await page.getByLabel("Include this revision in the next baseline").check();
-  await page.getByRole("button", { name: "Publish baseline", exact: true }).click();
-  await expect(page.getByText("Baseline published.", { exact: true })).toBeVisible();
+  await page.getByLabel("Include this revision in the next approved scope version").check();
+  await page.getByRole("button", { name: "Publish approved scope", exact: true }).click();
+  await expect(page.getByText("Approved scope published.", { exact: true })).toBeVisible();
 
   const projectId = new URL(page.url()).pathname.split("/")[2];
   await page.goto(`/projects/${projectId}/evidence#reports`);
-  await page.getByLabel("Published baseline", { exact: true }).selectOption({ label: "B1" });
+  await page.getByLabel("Approved scope version", { exact: true }).selectOption({ label: "Version 1" });
   const generateReport = page.getByRole("button", { name: "Generate executive report", exact: true });
   await expect(generateReport).toBeEnabled();
   await generateReport.click();
-  await expect(page.getByText("Revision 1 · Baseline B1", { exact: true })).toBeVisible({
+  await expect(page.getByText("Revision 1 · Approved scope version 1", { exact: true })).toBeVisible({
     timeout: 20_000,
   });
-  const savedReport = page.locator("article").filter({ hasText: "Revision 1 · Baseline B1" });
+  const savedReport = page.locator("article").filter({ hasText: "Revision 1 · Approved scope version 1" });
   await expect(savedReport.getByText("AI-generated", { exact: true })).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Revision 1 · Baseline B1", { exact: true })).toBeVisible();
+  await expect(page.getByText("Revision 1 · Approved scope version 1", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Preview revision 1", exact: true }).click();
   await expect(page.locator("pre")).toContainText(
     "Review delivery evidence as the project progresses",

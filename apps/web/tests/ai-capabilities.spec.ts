@@ -656,7 +656,7 @@ test("Delivery Intelligence uses correct decision values confirmed/rejected/requ
 test("Analysis workspace uses correct decision values confirmed/dismissed/clarification_requested", async ({ page }) => {
   await signIn(page);
   await openProject(page, "ShopFlow Checkout");
-  await navigateSection(page, "Change reviews");
+  await navigateSection(page, "Change requests");
 
   const decisionBodies: string[] = [];
   await page.route("**/findings/**/decision", route => {

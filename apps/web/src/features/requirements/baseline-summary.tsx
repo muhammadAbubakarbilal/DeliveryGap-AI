@@ -7,7 +7,7 @@ import type { components } from "@/lib/api-types";
 type Citation = components["schemas"]["BaselineCitation"];
 type Baseline = components["schemas"]["BaselineOut"];
 
-export function BaselineSummary({ projectId, baseline }: { projectId: string; baseline: Baseline }) {
+export function BaselineSummary({ projectId, baseline, showTechnicalReferences = false }: { projectId: string; baseline: Baseline; showTechnicalReferences?: boolean }) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<Citation[] | null>(null);
   const [error, setError] = useState("");
@@ -20,11 +20,11 @@ export function BaselineSummary({ projectId, baseline }: { projectId: string; ba
     return () => controller.abort();
   }, [projectId, baseline.id, open, retry]);
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>B{baseline.number} · {baseline.items.length} requirements</summary>
-    <p>Agreed scope published {new Date(baseline.created_at).toLocaleDateString()}. These saved requirements do not change when new drafts are edited.</p>
+    <summary>Approved scope · Version {baseline.number} · {baseline.items.length} requirements</summary>
+    <p>Published {new Date(baseline.created_at).toLocaleDateString()}. These saved requirements do not change when new drafts are edited.</p>
     {error ? <p role="alert">{error} <button onClick={() => { setError(""); setRetry(n => n + 1); }}>Retry saved scope</button></p>
       : !items ? <p role="status">Loading the saved agreement…</p>
       : <ul>{items.map(item => <li key={item.requirement_version_id}><strong>{item.requirement_code} · {item.title}</strong><p>{item.content}</p></li>)}</ul>}
-    <details><summary>Technical revision references</summary><ul>{baseline.items.map(item => <li key={item.requirement_version_id}>{item.requirement_code} · {item.requirement_version_id}</li>)}</ul></details>
+    {showTechnicalReferences && <details><summary>Technical revision references</summary><ul>{baseline.items.map(item => <li key={item.requirement_version_id}>{item.requirement_code} · {item.requirement_version_id}</li>)}</ul></details>}
   </details>;
 }

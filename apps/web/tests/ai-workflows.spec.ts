@@ -129,7 +129,7 @@ test("lifecycle controls archive and restore clients tasks and milestones and co
   await page.getByRole("button", {name: "Settings", exact: true}).click();
   await page.getByRole("combobox", {name: "Lifecycle status", exact: true}).selectOption("completed");
   await page.getByRole("button", {name: "Save changes", exact: true}).click();
-  await expect(page.locator(".page-heading .badge-group .badge:not(.demo)")).toHaveText("completed");
+  await expect(page.locator(".page-heading .badge-group .badge:not(.demo)")).toHaveText("Completed");
   await page.goto("/projects");
   await page.getByRole("button", {name: "Completed", exact: true}).click();
   const projectCard = page.getByRole("link").filter({
@@ -140,7 +140,7 @@ test("lifecycle controls archive and restore clients tasks and milestones and co
   await page.getByRole("button", {name: "Settings", exact: true}).click();
   await page.getByRole("combobox", {name: "Lifecycle status", exact: true}).selectOption("active");
   await page.getByRole("button", {name: "Save changes", exact: true}).click();
-  await expect(page.locator(".page-heading .badge-group .badge:not(.demo)")).toHaveText("active");
+  await expect(page.locator(".page-heading .badge-group .badge:not(.demo)")).toHaveText("Active");
 });
 
 test("critical controls: report filters and test imports preserve selected evidence", async ({page}) => {
@@ -153,16 +153,16 @@ test("critical controls: report filters and test imports preserve selected evide
   await write(page, `${base}/manual-analysis`, "POST", {baseline_id: baseline.id, input_text: "Clarify checkout", classification: "AMBIGUOUS", summary: "Excluded pending proposal"});
   const secondBaseline = await write<Baseline>(page, `${base}/baselines`, "POST", {requirement_version_ids: [requirementVersionId]});
   await page.goto(`/projects/${project.id}/evidence`);
-  await page.getByRole("combobox", {name: "Published baseline", exact: true}).selectOption(baseline.id);
+  await page.getByRole("combobox", {name: "Approved scope version", exact: true}).selectOption(baseline.id);
   await page.getByText("Customize report findings (optional)", {exact: true}).click();
-  const included = page.getByLabel("Include run", {exact: true});
+  const included = page.getByLabel("Include review", {exact: true});
   await expect(included).toHaveCount(2);
   await included.nth(1).check();
   await page.getByRole("group", {name: "Finding classifications", exact: true}).getByLabel("Conflicts with agreed scope", {exact: true}).check();
-  await page.getByRole("group", {name: "Review states", exact: true}).getByLabel("confirmed", {exact: true}).check();
-  await page.getByRole("combobox", {name: "Published baseline", exact: true}).selectOption(secondBaseline.id);
+  await page.getByRole("group", {name: "Review states", exact: true}).getByLabel("Confirmed by reviewer", {exact: true}).check();
+  await page.getByRole("combobox", {name: "Approved scope version", exact: true}).selectOption(secondBaseline.id);
   await expect(included).toHaveCount(0);
-  await page.getByRole("combobox", {name: "Published baseline", exact: true}).selectOption(baseline.id);
+  await page.getByRole("combobox", {name: "Approved scope version", exact: true}).selectOption(baseline.id);
   await expect(included.nth(1)).toBeChecked();
   await page.getByRole("button", {name: "Generate executive report", exact: true}).click();
   await expect(page.getByRole("button", {name: "Preview revision 1", exact: true})).toBeVisible({timeout: 20_000});
@@ -804,19 +804,19 @@ test("critical controls: exact citations pagination and baseline selection prese
     source_span_id: selectedSpanId,
   });
   await page.getByRole("button", {name: "Approve", exact: true}).click();
-  const selection = page.getByLabel("Include this revision in the next baseline");
+  const selection = page.getByLabel("Include this revision in the next approved scope version");
   await selection.nth(0).check();
   await selection.nth(1).check();
   await selection.nth(0).uncheck();
   const selectedVersion = await selection.nth(1).evaluate(input => input.closest("details")?.querySelector("summary")?.textContent);
   expect(selectedVersion).toBeTruthy();
-  await page.getByRole("button", {name: "Publish baseline", exact: true}).click();
-  await expect(page.getByText("Baseline published.", {exact: true})).toBeVisible();
+  await page.getByRole("button", {name: "Publish approved scope", exact: true}).click();
+  await expect(page.getByText("Approved scope published.", {exact: true})).toBeVisible();
   const baselines = await read<{id: string; items: {requirement_version_id: string}[]}[]>(page, `${base}/baselines`);
   expect(baselines).toHaveLength(2);
   expect(baselines.find(row => row.id !== baseline.id)?.items.map(row => row.requirement_version_id)).toEqual([selectedVersion!.includes("Nonfunctional") ? requirement.versions[0].id : requirementVersionId]);
   expect(baselines.find(row => row.id === baseline.id)).toEqual(originalBaseline);
-  await page.getByText("AI quality checks", { exact: true }).click();
+  await page.getByText("Specialist tool: requirement quality checks", { exact: true }).click();
   const checks = page.getByLabel("Select for quality analysis", {exact: true});
   await checks.nth(0).check();
   await checks.nth(1).check();
@@ -988,7 +988,7 @@ test("continuation: provider failures retry and running AI operations cancel wit
   try {
     await page.goto(`/projects/${project.id}/requirements`);
     await inject("quality", "fail");
-    await page.getByText("AI quality checks", { exact: true }).click();
+    await page.getByText("Specialist tool: requirement quality checks", { exact: true }).click();
     await page.getByRole("button", {name: "Analyze Requirement Quality", exact: true}).click();
     await expect(page.getByRole("button", {name: "Retry quality analysis", exact: true})).toBeVisible({timeout: 20_000});
     await page.getByRole("button", {name: "Retry quality analysis", exact: true}).click();
@@ -1011,7 +1011,7 @@ test("continuation: provider failures retry and running AI operations cancel wit
     const source = await write<Source>(page, `${base}/documents/manual`, "POST", {title: "Cancellation scope", text: "Checkout accepts USD payments only."});
     await expect.poll(async () => (await read<Spans>(page, `${base}/versions/${source.version_id}/spans`)).items.length).toBe(1);
     await page.goto(`/projects/${project.id}/requirements`);
-    await page.getByText("Collect requirements", { exact: true }).click();
+    await page.locator("details#collect-requirements > summary").click();
     await page.getByLabel("Source for extraction").selectOption(source.version_id);
     await inject("extraction", "pause");
     await page.getByRole("button", {name: "Extract drafts", exact: true}).click();
@@ -1020,7 +1020,7 @@ test("continuation: provider failures retry and running AI operations cancel wit
     await expect.poll(async () => (await read<{status: string}[]>(page, `${base}/operations?kind=extraction`))[0]?.status).toBe("cancelled");
     await releaseCurrentFault();
     await page.goto(`/projects/${project.id}/analysis`);
-    await page.getByRole("combobox", {name: "Analysis baseline", exact: true}).selectOption(baseline.id);
+    await page.getByRole("combobox", {name: "Approved scope version", exact: true}).selectOption(baseline.id);
     await page.getByLabel("Change request", {exact: true}).fill("Add EUR and GBP checkout.");
     await inject("analysis", "pause");
     await page.getByRole("button", {name: "Queue change analysis", exact: true}).click();
@@ -1056,7 +1056,7 @@ test("continuation: evidence revisions invalidate acceptance and frozen reports 
     await evidenceLibrary.locator(":scope > summary").click();
   }
   const artifact = (await read<{id: string; revision: number}[]>(page, `${base}/artifacts`))[0];
-  await page.getByLabel("Published baseline").selectOption(baseline.id);
+  await page.getByLabel("Approved scope version").selectOption(baseline.id);
   await page.getByRole("combobox", {name: "Artifact on current page", exact: true}).selectOption(artifact.id);
   await page.getByLabel("Accept this link when saving").check();
   await page.getByRole("button", {name: "Link evidence", exact: true}).click();
@@ -1225,7 +1225,7 @@ test("continuation: manual decisions financial revisions and unknown values pers
   await page.reload();
   await expect(page.getByLabel("Project budget", {exact: true})).toHaveValue("10000.00");
   await page.goto(`/projects/${project.id}/analysis`);
-  await page.getByRole("combobox", {name: "Proposal baseline", exact: true}).selectOption(baseline.id);
+  await page.getByRole("combobox", {name: "Approved scope for this proposal", exact: true}).selectOption(baseline.id);
   await page.getByLabel("Requested change", {exact: true}).fill("Add EUR checkout");
   await page.getByRole("combobox", {name: "Proposed classification", exact: true}).selectOption("CONFLICT");
   await page.getByRole("combobox", {name: "Cited approved requirement", exact: true}).selectOption(requirementVersionId);
@@ -1233,7 +1233,7 @@ test("continuation: manual decisions financial revisions and unknown values pers
   await page.getByRole("button", {name: "Save manual proposal", exact: true}).click();
   await expect(page.getByText("Manual proposal saved for lead review.", {exact: true})).toBeVisible();
   await page.getByRole("button", {name: "Dismiss proposal", exact: true}).click();
-  await expect(page.getByText("Review: dismissed", {exact: true})).toBeVisible();
+  await expect(page.getByText("Dismissed by reviewer", {exact: true})).toBeVisible();
   await page.getByText("Delivery impact & manager assessment", {exact: true}).click();
   for (const note of ["Initial impact review", "Revised impact review"]) {
     await page.getByRole("textbox", {name: "Manager impact assessment", exact: true}).fill(note);
@@ -1252,7 +1252,7 @@ test("continuation: manual decisions financial revisions and unknown values pers
   await page.getByRole("button", {name: "Save commercial assessment", exact: true}).click();
   await expect(page.getByText("Missing inputs: estimated_hours", {exact: true})).toBeVisible();
   await page.reload();
-  await expect(page.getByText("Review: dismissed", {exact: true})).toBeVisible();
+  await expect(page.getByText("Dismissed by reviewer", {exact: true})).toBeVisible();
   await page.getByText("Delivery impact & manager assessment", {exact: true}).click();
   await page.getByText("Commercial exposure", {exact: true}).click();
   await expect(page.getByLabel("Estimated additional hours", {exact: true})).toHaveValue("");
@@ -1264,7 +1264,7 @@ test("continuation: negative requirement delivery and recovery decisions never e
   await signIn(page);
   const {project, base} = await createProject(page, "Control acceptance negative decisions");
   await page.goto(`/projects/${project.id}/requirements`);
-  await page.getByText("AI quality checks", { exact: true }).click();
+  await page.getByText("Specialist tool: requirement quality checks", { exact: true }).click();
   await page.getByRole("button", {name: "Analyze Requirement Quality", exact: true}).click();
   await page.getByRole("button", {name: "Request revision", exact: true}).click();
   await expect(page.getByText("medium · needs revision", {exact: true})).toBeVisible();
@@ -1301,7 +1301,7 @@ test("CSV partial import validates rows and bulk evidence decisions persist", as
   await signIn(page);
   const {project, base, baseline} = await createProject(page, "Orchard import controls");
   await page.goto(`/projects/${project.id}/evidence`);
-  await page.getByLabel("Published baseline").selectOption(baseline.id);
+  await page.getByLabel("Approved scope version").selectOption(baseline.id);
   await page.getByText("Import delivery evidence (optional)", {exact: true}).click();
   const template = page.getByRole("link", {name: "Download task CSV template", exact: true});
   const response = await page.request.get((await template.getAttribute("href"))!);
@@ -1321,7 +1321,7 @@ test("CSV partial import validates rows and bulk evidence decisions persist", as
   await page.getByRole("button", {name: "Confirm import", exact: true}).click();
   await expect(page.getByText(/Accepted: 1; rejected: 1; changed: 1; unchanged: 0/)).toBeVisible({timeout: 20_000});
   await page.reload();
-  await page.getByLabel("Published baseline").selectOption(baseline.id);
+  await page.getByLabel("Approved scope version").selectOption(baseline.id);
   await expect(page.getByText(/Imported checkout · proposed · inspected revision 1/)).toBeVisible();
   await page.getByLabel("Select for bulk review", {exact: true}).check();
   await page.getByRole("button", {name: "Accept selected links", exact: true}).click();
@@ -1333,7 +1333,7 @@ test("CSV partial import validates rows and bulk evidence decisions persist", as
   await page.getByRole("combobox", {name: "Evidence coverage", exact: true}).selectOption("missing");
   await expect(page.getByText(/Imported checkout · rejected · inspected revision 1/)).toBeVisible();
   await page.reload();
-  await page.getByLabel("Published baseline").selectOption(baseline.id);
+  await page.getByLabel("Approved scope version").selectOption(baseline.id);
   await expect(page.getByText(/Imported checkout · rejected · inspected revision 1/)).toBeVisible();
   expect(await read<JsonRecord[]>(page, `${base}/artifacts`)).toHaveLength(1);
 });
@@ -1463,27 +1463,30 @@ test("one arbitrary project completes the source-to-recovery-to-evaluation-to-re
   await page.getByRole("link", {name: "Orchard scope", exact: true}).click();
   await expect(page.getByText("Checkout accepts USD payments only.", {exact: true})).toBeVisible();
   await page.goto(`${projectPath}/requirements`);
-  await page.getByText("Collect requirements", { exact: true }).click();
+  const extractionDisclosure = page.locator("details#collect-requirements");
+  if (!(await extractionDisclosure.evaluate(element => (element as HTMLDetailsElement).open))) {
+    await extractionDisclosure.locator(":scope > summary").click();
+  }
   await page.getByLabel("Source for extraction").selectOption({label: "Orchard scope · v1"});
   await page.getByRole("button", {name: "Extract drafts", exact: true}).click();
   await expect(page.getByText("1 drafts saved for review.", {exact: true})).toBeVisible();
-  await page.getByText("AI quality checks", { exact: true }).click();
+  await page.getByText("Specialist tool: requirement quality checks", { exact: true }).click();
   await page.getByRole("button", {name: "Analyze Requirement Quality", exact: true}).click();
   await expect(page.getByText("The requirement does not specify an observable acceptance check.")).toBeVisible({timeout: 20_000});
   await page.getByRole("button", {name: "Dismiss finding", exact: true}).click();
   await page.getByRole("button", {name: "Approve", exact: true}).click();
-  await page.getByLabel("Include this revision in the next baseline").check();
-  await page.getByRole("button", {name: "Publish baseline", exact: true}).click();
-  await expect(page.getByText("Baseline published.", {exact: true})).toBeVisible();
+  await page.getByLabel("Include this revision in the next approved scope version").check();
+  await page.getByRole("button", {name: "Publish approved scope", exact: true}).click();
+  await expect(page.getByText("Approved scope published.", {exact: true})).toBeVisible();
   const baselines = await read<{id: string; items: {requirement_version_id: string}[]}[]>(page, `${base}/baselines`);
   const baseline = baselines[0];
   await page.goto(`${projectPath}/analysis`);
-  await page.getByRole("combobox", {name: "Analysis baseline", exact: true}).selectOption(baseline.id);
+  await page.getByRole("combobox", {name: "Approved scope version", exact: true}).selectOption(baseline.id);
   await page.getByLabel("Change request", {exact: true}).fill("Add EUR and GBP checkout.");
   await page.getByRole("button", {name: "Queue change analysis", exact: true}).click();
   await expect(page.getByText("Analyzed 1 atomic request(s).", {exact: true})).toBeVisible({timeout: 20_000});
   await page.getByRole("button", {name: "Confirm proposal", exact: true}).click();
-  await expect(page.getByText("Review: confirmed", {exact: true})).toBeVisible();
+  await expect(page.getByText("Confirmed by reviewer", {exact: true})).toBeVisible();
   await page.getByText("Delivery impact & manager assessment", {exact: true}).click();
   await page.getByRole("button", {name: "Generate AI impact interpretation", exact: true}).click();
   await expect(page.getByText("Synthetic AI interpretation of recorded task dependencies.")).toBeVisible({timeout: 20_000});
@@ -1506,7 +1509,7 @@ test("one arbitrary project completes the source-to-recovery-to-evaluation-to-re
   await page.getByRole("button", {name: "Discover evidence with AI", exact: true}).click();
   await expect(page.getByText("Evidence search · Completed", {exact: true})).toBeVisible({timeout: 20_000});
   await page.goto(`${projectPath}/evidence`);
-  await page.getByLabel("Published baseline").selectOption(baseline.id);
+  await page.getByLabel("Approved scope version").selectOption(baseline.id);
   await page.getByRole("button", {name: "Accept", exact: true}).click();
   await expect(page.getByText(/Orchard USD acceptance · accepted/)).toBeVisible();
   await page.goto(`${projectPath}/delivery-intelligence`);
@@ -1571,7 +1574,7 @@ test("one arbitrary project completes the source-to-recovery-to-evaluation-to-re
   await page.getByRole("button", {name: "Run retrieval comparison", exact: true}).click();
   await expect(page.getByRole("heading", {name: /Experiment · Completed/})).toBeVisible({timeout: 20_000});
   await page.goto(`${projectPath}/evidence#reports`);
-  await page.getByLabel("Published baseline", { exact: true }).selectOption(baseline.id);
+  await page.getByLabel("Approved scope version", { exact: true }).selectOption(baseline.id);
   await page.getByRole("button", {name: "Generate executive report", exact: true}).click();
   const download = page.getByRole("link", {name: "Download Markdown", exact: true}).first();
   await expect(download).toBeVisible({timeout: 20_000});
@@ -1710,7 +1713,7 @@ test("semantic evidence discovery persists a cited proposal for human review", a
   await expect(page.getByText("Evidence search · Completed", { exact: true })).toBeVisible();
 
   await page.goto(`/projects/${project.id}/evidence#traceability`);
-  await page.getByLabel("Published baseline").selectOption(baseline.id);
+  await page.getByLabel("Approved scope version").selectOption(baseline.id);
   await expect(page.getByText(/USD checkout rejection test · proposed/)).toBeVisible();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   await expect
@@ -2055,7 +2058,7 @@ test("synthetic AI engineering demo preserves blind reviewer disagreement", asyn
   await expect.poll(async () => (await read<JsonRecord[]>(page, `${base}/evaluation-snapshots`)).length).toBe(3);
 
   await page.goto(`/projects/${project.id}/analysis`);
-  await page.getByRole("combobox", { name: "Analysis baseline", exact: true }).selectOption(baseline.id);
+  await page.getByRole("combobox", { name: "Approved scope version", exact: true }).selectOption(baseline.id);
   await page.getByLabel("Change request", { exact: true }).fill("Add EUR and GBP checkout.");
   await page.getByRole("button", { name: "Queue change analysis", exact: true }).click();
   await expect.poll(async () => {

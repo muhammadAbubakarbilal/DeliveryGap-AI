@@ -3,6 +3,7 @@
 import base64
 import hashlib
 import json
+import logging
 import secrets
 from datetime import timedelta
 from typing import Any
@@ -29,6 +30,7 @@ TOKEN_URLS = {
     "jira": "https://auth.atlassian.com/oauth/token",
     "drive": "https://oauth2.googleapis.com/token",
 }
+LOGGER = logging.getLogger("app.integration_oauth")
 
 
 def cipher() -> Fernet:
@@ -129,7 +131,9 @@ def start(db: Session, auth: Principal, project_id: str, provider: str) -> str:
     return url + "?" + urlencode(params)
 
 
-def exchange(provider: str, body: dict[str, str]) -> dict[str, Any]:
+def exchange(
+    provider: str, body: dict[str, str], request_id: str | None = None
+) -> dict[str, Any]:
     client_id, secret = credentials(provider)
     body = {**body, "client_id": client_id, "client_secret": secret}
     try:
@@ -155,13 +159,26 @@ def exchange(provider: str, body: dict[str, str]) -> dict[str, Any]:
             now() + timedelta(seconds=max(0, min(int(result.get("expires_in", 3600)), 86400)))
         ).timestamp()
         return result
-    except (httpx.HTTPError, ValueError, TypeError):
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        LOGGER.warning(
+            "oauth_token_exchange_failed provider=%s request_id=%s failure_type=%s",
+            provider,
+            request_id or "unknown",
+            type(exc).__name__,
+        )
         raise IntegrationFailure(
             "OAuth provider is unavailable or returned invalid credentials"
         ) from None
 
 
-def finish(db: Session, auth: Principal, provider: str, state: str, code: str | None) -> str:
+def finish(
+    db: Session,
+    auth: Principal,
+    provider: str,
+    state: str,
+    code: str | None,
+    request_id: str | None = None,
+) -> str:
     digest = hashlib.sha256(state.encode()).hexdigest()
     pending = db.get(IntegrationOAuthState, digest)
     if (
@@ -202,7 +219,7 @@ def finish(db: Session, auth: Principal, provider: str, state: str, code: str | 
     }
     if provider == "drive":
         body["code_verifier"] = verifier
-    tokens = exchange(provider, body)
+    tokens = exchange(provider, body, request_id=request_id)
     if not tokens.get("refresh_token"):
         raise IntegrationFailure(
             "Offline access was not granted; revoke the previous grant and reconnect"

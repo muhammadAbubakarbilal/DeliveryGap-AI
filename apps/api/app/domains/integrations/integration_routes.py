@@ -1,6 +1,6 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Header, HTTPException, Query
+from fastapi import APIRouter, Header, HTTPException, Query, Request
 from fastapi.responses import RedirectResponse
 from sqlalchemy import select
 
@@ -56,6 +56,7 @@ def authorize(
 @router.get("/api/v1/integrations/{provider}/callback")
 def callback(
     provider: Provider,
+    request: Request,
     auth: Auth,
     db: DB,
     state: Annotated[str, Query(min_length=20, max_length=200)],
@@ -63,7 +64,14 @@ def callback(
     error: Annotated[str | None, Query(max_length=200)] = None,
 ) -> RedirectResponse:
     try:
-        project_id = integration_oauth.finish(db, auth, provider, state, None if error else code)
+        project_id = integration_oauth.finish(
+            db,
+            auth,
+            provider,
+            state,
+            None if error else code,
+            request_id=getattr(request.state, "request_id", None),
+        )
     except IntegrationFailure as exc:
         raise HTTPException(400, str(exc)) from None
     return RedirectResponse(

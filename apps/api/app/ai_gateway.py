@@ -1,10 +1,13 @@
 """Bounded AI provider adapters for worker and operator use."""
 
+import atexit
 import math
 import random
 import re
+import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -12,6 +15,44 @@ from typing import Any
 import httpx
 
 from app.config import Settings, get_settings
+
+_PROVIDER_CLIENTS: dict[str, httpx.Client] = {}
+_PROVIDER_CLIENTS_LOCK = threading.Lock()
+
+
+def _pooled_http_client(provider: str) -> httpx.Client:
+    with _PROVIDER_CLIENTS_LOCK:
+        client = _PROVIDER_CLIENTS.get(provider)
+        if client is None or client.is_closed:
+            client = httpx.Client(
+                timeout=45,
+                follow_redirects=False,
+                limits=httpx.Limits(keepalive_expiry=60),
+            )
+            _PROVIDER_CLIENTS[provider] = client
+        return client
+
+
+@contextmanager
+def _provider_http_client(
+    provider: str, transport: httpx.BaseTransport | None
+) -> Iterator[httpx.Client]:
+    if transport is not None:
+        with httpx.Client(timeout=45, transport=transport, follow_redirects=False) as client:
+            yield client
+        return
+    yield _pooled_http_client(provider)
+
+
+def _close_provider_clients() -> None:
+    with _PROVIDER_CLIENTS_LOCK:
+        clients = tuple(_PROVIDER_CLIENTS.values())
+        _PROVIDER_CLIENTS.clear()
+    for client in clients:
+        client.close()
+
+
+atexit.register(_close_provider_clients)
 
 _GEMINI_SCHEMA_KEYS = {
     "anyOf",
@@ -289,9 +330,7 @@ class NeonGateway:
         if not prompt.strip() or len(prompt) > 20_000:
             raise ValueError("Prompt must contain 1–20000 characters")
         try:
-            with httpx.Client(
-                timeout=45, transport=self.transport, follow_redirects=False
-            ) as client:
+            with _provider_http_client("neon", self.transport) as client:
                 response = _post_with_retry(
                     client,
                     self.settings.neon_ai_gateway_base_url.rstrip("/") + "/v1/chat/completions",
@@ -362,9 +401,7 @@ class NeonGateway:
                 retryable=False,
             )
         try:
-            with httpx.Client(
-                timeout=45, transport=self.transport, follow_redirects=False
-            ) as client:
+            with _provider_http_client("neon", self.transport) as client:
                 response = _post_with_retry(
                     client,
                     self.settings.neon_ai_gateway_base_url.rstrip("/") + "/v1/embeddings",
@@ -460,9 +497,7 @@ class GeminiGateway:
             raise ValueError("Prompt must contain 1–20000 characters")
         model_path = self._model_path(model)
         try:
-            with httpx.Client(
-                timeout=45, transport=self.transport, follow_redirects=False
-            ) as client:
+            with _provider_http_client("gemini", self.transport) as client:
                 response = _post_with_retry(
                     client,
                     f"{self.base_url}/models/{model_path}:generateContent",
@@ -564,9 +599,7 @@ class GeminiGateway:
             for value in inputs
         ]
         try:
-            with httpx.Client(
-                timeout=45, transport=self.transport, follow_redirects=False
-            ) as client:
+            with _provider_http_client("gemini", self.transport) as client:
                 response = _post_with_retry(
                     client,
                     f"{self.base_url}/models/{model_path}:batchEmbedContents",

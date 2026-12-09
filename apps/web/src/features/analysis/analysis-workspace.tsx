@@ -1,7 +1,7 @@
 "use client";
 import { DecisionSection } from "@/components/shared/information-design";
 import { ChangeImpact } from "./change-impact";
-import { findingLabels, findingExplanations } from "@/lib/utils/workflow-language";
+import { findingLabels, findingExplanations, reviewStatusLabel } from "@/lib/utils/workflow-language";
 import Link from "next/link";
 import { QuotedPassage } from "@/components/shared/quoted-passage";
 
@@ -118,34 +118,28 @@ export function AnalysisWorkspace({ projectId }: { projectId: string }) {
   );
   const historyRunsWithoutFindings = runs.filter(run => run.findings.length === 0);
   const historyCount = historyItems.length + historyRunsWithoutFindings.length;
-  const reviewDistribution = {
-    pending: runs.reduce((total, run) => total + run.findings.filter(finding => finding.review_status === "pending").length, 0),
-    confirmed: runs.reduce((total, run) => total + run.findings.filter(finding => finding.review_status === "confirmed").length, 0),
-    dismissed: runs.reduce((total, run) => total + run.findings.filter(finding => finding.review_status === "dismissed").length, 0),
-    clarification: runs.reduce((total, run) => total + run.findings.filter(finding => finding.review_status === "clarification_requested").length, 0),
-  };
-  const reviewDistributionTotal = reviewDistribution.pending + reviewDistribution.confirmed + reviewDistribution.dismissed + reviewDistribution.clarification;
   const latestBaseline = baselines[0];
   const displayedPendingFindings = projectPendingFindings;
+  const isSyntheticProject = Boolean(project && /synthetic|demo fixture|fictional/i.test(`${project.name} ${project.description ?? ""}`));
   const nextAction = !baselines.length
     ? { title: "Publish an agreed baseline first", text: "Change requests must be compared with an approved scope.", href: `${base}/requirements#baselines`, label: "View agreed scope" }
     : displayedPendingFindings !== null && displayedPendingFindings > 0
       ? { title: `Review ${displayedPendingFindings} pending ${displayedPendingFindings === 1 ? "proposal" : "proposals"}`, text: "Check the request, approved evidence, and proposed assessment before deciding.", href: "#findings", label: "Review proposals" }
-      : { title: "Record or analyze a change request", text: "Compare a new request with the currently published baseline.", href: "#create-change-review", label: "Create change review" };
+      : { title: "Record or analyze a change request", text: "Compare a new request with the current approved scope version.", href: "#create-change-review", label: "Create change request" };
   function renderFinding(run: Run, finding: Finding) {
     const citation = finding.requirement_version_id
       ? citationsByBaseline[run.baseline_id]?.find(row => row.requirement_version_id === finding.requirement_version_id)
       : undefined;
     return <article className="decision-card" key={finding.id}>
-      <div className="finding-heading"><span className="eyebrow">{finding.review_status === "pending" ? "DECISION NEEDED" : "DECISION HISTORY"}</span><span className={`badge ${finding.review_status === "confirmed" ? "green" : ""}`}>Decision: {finding.review_status.replaceAll("_", " ")}</span></div>
-      <p className="subtle">{run.provider === "fixture" ? "Demonstration proposal" : run.provider === "manual" ? "Team proposal" : "Suggested change"} · {new Date(run.created_at).toLocaleString()}</p>
+      <div className="finding-heading"><span className="eyebrow">{finding.review_status === "pending" ? "DECISION NEEDED" : "DECISION HISTORY"}</span><span className={`badge ${finding.review_status === "confirmed" ? "green" : ""}`}>{reviewStatusLabel(finding.review_status)}</span></div>
+      <p className="subtle">{isSyntheticProject || run.provider === "fixture" ? "Synthetic demonstration data" : run.provider === "manual" ? "Team-recorded proposal" : "AI-assisted proposal"} · {new Date(run.created_at).toLocaleString()}</p>
       {run.input_text && <DecisionSection title="What was requested"><QuotedPassage text={run.input_text} /></DecisionSection>}
       <h3>{findingLabels[finding.classification] ?? finding.classification}</h3>
       <p className="finding-explanation">{findingExplanations[finding.classification]}</p>
       <DecisionSection title="Why it was flagged"><p>{finding.summary}</p></DecisionSection>
       <DecisionSection title="Agreed requirement affected">
         {!finding.requirement_version_id
-          ? <p>No specific agreed requirement is linked to this proposal. Compare it with the published baseline before deciding.</p>
+          ? <p>No specific agreed requirement is linked to this proposal. Compare it with the approved scope version before deciding.</p>
           : citation
             ? <><p><strong>{citation.requirement_code} · {citation.title}</strong></p><p>{citation.content}</p>
               <p><Link href={`${base}/requirements#baselines`}>View agreed scope</Link></p>
@@ -158,45 +152,29 @@ export function AnalysisWorkspace({ projectId }: { projectId: string }) {
               : <p role="status">Loading the approved requirement and its source details…</p>}
       </DecisionSection>
       {finding.evidence_quote && <DecisionSection title="Evidence cited by the proposal"><QuotedPassage text={finding.evidence_quote} /></DecisionSection>}
+      <DecisionSection title="What remains uncertain"><p>The cited passages may not include every relevant part of the agreement. Check the source context; if the request or evidence is unclear, ask for clarification. This proposal is not a decision and does not change approved scope.</p></DecisionSection>
       {finding.input_quote && <DecisionSection title={`Request evidence${finding.request_index !== null && finding.request_index !== undefined ? ` · request ${finding.request_index + 1}` : ""}`}>
-        {finding.input_span_start !== null && finding.input_span_start !== undefined && finding.input_span_end !== null && finding.input_span_end !== undefined
+        {canReview && finding.input_span_start !== null && finding.input_span_start !== undefined && finding.input_span_end !== null && finding.input_span_end !== undefined
           && <details><summary>Source location details</summary><p>Source characters {finding.input_span_start}–{finding.input_span_end} (zero-based Unicode code-point offsets; end is exclusive).</p></details>}
         <QuotedPassage text={finding.input_quote} />
       </DecisionSection>}
-      <p>Review: {finding.review_status.replaceAll("_", " ")}</p>
       {finding.review_status === "pending" && (canReview
         ? <div className="decision-actions"><p>Record your assessment. This does not approve additional scope.</p><button disabled={busy} onClick={() => void decide(finding, "confirmed")}>Confirm proposal</button>{" "}<button disabled={busy} onClick={() => void decide(finding, "dismissed")}>Dismiss proposal</button>{" "}<button disabled={busy} onClick={() => void decide(finding, "clarification_requested")}>Request clarification</button></div>
         : <p className="workflow-notice">A project lead or Super Admin must record this decision. {canWrite ? "You can contribute proposals, but only a lead can confirm, dismiss, or request clarification." : "Your role is view-only; you can review the evidence and decision history."}</p>)}
       <ChangeImpact projectId={projectId} findingId={finding.id} canReview={canReview} />
-      {run.provider !== "fixture" && run.provider !== "manual" && <details><summary>Technical analysis details</summary>
+      {canReview && run.provider !== "fixture" && run.provider !== "manual" && <details><summary>Technical analysis details</summary>
         <p><Link href={`${base}/ai-inspector`}>View technical analysis details in Inspector →</Link></p>
         <p>Analysis source: {run.provider}. Baseline reference: {run.baseline_id}.</p>
       </details>}
     </article>;
   }
   return <>
-    <div className="page-heading"><div><div className="eyebrow">CHANGE REVIEW</div><h1>Change reviews</h1><p>Compare a client request with agreed scope and record a human decision.</p></div></div>
+    <div className="page-heading"><div><div className="eyebrow">CHANGE REQUESTS</div><h1>Change requests</h1><p>Compare the original request with approved scope, inspect supporting evidence, and record a human decision.</p></div></div>
     <section className="change-review-status" aria-label="Change review status">
-      <div><span>Published baseline</span><strong>{latestBaseline ? `B${latestBaseline.number}` : "Not published"}</strong></div>
+      <div><span>Approved scope version</span><strong>{latestBaseline ? `Version ${latestBaseline.number}` : "Not published"}</strong></div>
       <div><span>Pending decisions</span><strong>{pendingCountError ? "Unavailable" : projectPendingFindings === null ? "Loading" : projectPendingFindings}</strong></div>
-      <div><span>Saved proposals</span><strong>{runs.reduce((total, run) => total + run.findings.length, 0)}</strong></div>
+      <div><span>Finding proposals</span><strong>{runs.reduce((total, run) => total + run.findings.length, 0)}</strong></div>
     </section>
-    {reviewDistributionTotal > 0 && <section className="review-distribution" aria-label="Review decision distribution">
-      <div className="section-heading"><div><h2>Decision distribution</h2><p className="subtle">Findings in the runs loaded on this page.</p></div></div>
-      <div className="review-distribution-bar" aria-label={`${reviewDistribution.pending} pending, ${reviewDistribution.confirmed} confirmed, ${reviewDistribution.dismissed} dismissed, ${reviewDistribution.clarification} awaiting clarification`}>
-        {(["pending", "confirmed", "dismissed", "clarification"] as const).map(key => {
-          const value = reviewDistribution[key];
-          const percent = reviewDistributionTotal > 0 ? (value / reviewDistributionTotal) * 100 : 0;
-          return value > 0 ? <span key={key} className={`review-distribution-${key}`} style={{ width: `${percent}%` }} title={`${key}: ${value}`} /> : null;
-        })}
-      </div>
-      <div className="review-distribution-legend">
-        <span><i className="review-dot-pending" />Pending <strong>{reviewDistribution.pending}</strong></span>
-        <span><i className="review-dot-confirmed" />Confirmed <strong>{reviewDistribution.confirmed}</strong></span>
-        <span><i className="review-dot-dismissed" />Dismissed <strong>{reviewDistribution.dismissed}</strong></span>
-        <span><i className="review-dot-clarification" />Clarification <strong>{reviewDistribution.clarification}</strong></span>
-      </div>
-    </section>}
     <section className="change-review-next-action" aria-label="Recommended next action">
       <div><span className="eyebrow">NEXT ACTION</span><h2>{nextAction.title}</h2><p>{nextAction.text}</p></div>
       {nextAction.href.startsWith("/") ? <Link className="workflow-action" href={nextAction.href}>{nextAction.label} →</Link>
@@ -225,7 +203,7 @@ export function AnalysisWorkspace({ projectId }: { projectId: string }) {
       {historyItems.map(({ run, finding }) => renderFinding(run, finding))}
       {historyRunsWithoutFindings.map(run => <section className="panel change-review-run" key={run.id}>
         <h3>{run.outcome === "no_actionable_requests" ? "No actionable changes found" : "Analysis record"}</h3>
-        <p>{run.warning}</p><p>Recorded {new Date(run.created_at).toLocaleString()} · compared with the published baseline.</p>
+        <p>{run.warning}</p><p>Recorded {new Date(run.created_at).toLocaleString()} · compared with the approved scope version.</p>
         {run.input_text && <DecisionSection title="Submitted change request"><QuotedPassage text={run.input_text} /></DecisionSection>}
         {run.outcome === "no_actionable_requests" && <p role="status">Analysis completed successfully. No actionable software changes were identified.</p>}
         {run.outcome === "partial" && <p role="status">Analysis completed with partial results. Check the analysis job for request-level failures before retrying.</p>}
@@ -235,7 +213,7 @@ export function AnalysisWorkspace({ projectId }: { projectId: string }) {
     <nav aria-label="Analysis pages"><button disabled={page === 1} onClick={() => setPage(p => p - 1)}>Previous runs</button> Page {page} <button disabled={runs.length < 25} onClick={() => setPage(p => p + 1)}>Next runs</button></nav>
     {baselines.length > 0 && <nav className="baseline-pagination" aria-label="Available baseline pages"><button disabled={baselinePage === 1} onClick={() => setBaselinePage(p => p - 1)}>Previous baselines</button><span>Baseline page {baselinePage}</span><button disabled={baselines.length < 25} onClick={() => setBaselinePage(p => p + 1)}>Next baselines</button></nav>}
     <details className="change-review-create" id="create-change-review" open={proposalOpen} onToggle={event => setProposalOpen(event.currentTarget.open)}>
-      <summary>Create or record a change proposal</summary>
+    <summary>Create or record a change request</summary>
       <div>
         <ManualChange projectId={projectId} baselines={baselines} canWrite={canWrite} onSaved={() => {setPage(1); setRefresh(n => n + 1);}} />
         <GroundedAnalysis projectId={projectId} baselines={baselines} canWrite={canWrite} canCancel={canReview} externalAiConsent={project?.external_ai_consent === true} onComplete={() => {setPage(1); setRefresh(n => n + 1);}} />
@@ -250,7 +228,7 @@ export function AnalysisWorkspace({ projectId }: { projectId: string }) {
       />}</section>
       <section className="panel"><button type="button" disabled={!project} aria-expanded={fixtureOpen} onClick={() => setFixtureOpen(value => !value)}>Advanced: synthetic demonstration</button>{fixtureOpen && <><h2>Synthetic demonstration only</h2><p>This fixture replays one known currency conflict; it does not classify arbitrary requests or measure AI quality.</p>
         <p>Use a baseline containing only “Checkout accepts USD payments only.” with that exact source quote. The synthetic request is “Add EUR and GBP checkout.”</p>
-        {canWrite && <form className="stack" onSubmit={create}><label>Baseline<select name="baseline" required><option value="">Choose a baseline</option>{baselines.map(b => <option key={b.id} value={b.id}>B{b.number}</option>)}</select></label>
+        {canWrite && <form className="stack" onSubmit={create}><label>Approved scope to replay<select name="baseline" required><option value="">Choose a version</option>{baselines.map(b => <option key={b.id} value={b.id}>Version {b.number}</option>)}</select></label>
           <button className="primary" disabled={busy}>Replay synthetic fixture</button>
         </form>}
       </>}</section>

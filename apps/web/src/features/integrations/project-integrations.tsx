@@ -90,7 +90,7 @@ export function ProjectIntegrations({ projectId }: { projectId: string }) {
         setReviews(reviewJobs); setBaselines(approvedBaselines);
         setSources({ jira: recordSets.find(row => row.provider === "jira")?.records ?? [], drive: recordSets.find(row => row.provider === "drive")?.records ?? [] });
         if ([...jobs, ...reviewJobs].some(operation => operation.status === "queued" || operation.status === "running")) {
-          timer = setTimeout(() => void load(), 5000);
+          timer = setTimeout(() => void load(), 2500);
         }
       } catch (value) { if (!controller.signal.aborted) setLoadError(message(value)); }
     }

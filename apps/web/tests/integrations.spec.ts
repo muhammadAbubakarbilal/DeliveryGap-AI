@@ -95,9 +95,9 @@ test("authorized Jira and Drive fixture connections import project-scoped source
   await page.getByRole("button", { name: "Save draft", exact: true }).click();
   await expect(page.getByText("Draft saved for review.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
-  await page.getByLabel("Include this revision in the next baseline").check();
-  await page.getByRole("button", { name: "Publish baseline", exact: true }).click();
-  await expect(page.getByText("B1 · 1 requirements", { exact: true })).toBeVisible();
+  await page.getByLabel("Include this revision in the next approved scope version").check();
+  await page.getByRole("button", { name: "Publish approved scope", exact: true }).click();
+  await expect(page.getByText("Approved scope · Version 1 · 1 requirements", { exact: true })).toBeVisible();
   await page.goto(path);
   await page.getByLabel("Approved review baseline").selectOption({ index: 1 });
   await page.getByRole("button", { name: "Review Scope & Delivery Evidence", exact: true }).click();
